@@ -57,12 +57,12 @@ describe('scoreCandidates', () => {
 
     // item1 → same direction as qVec (dot ≈ 1)
     await seedVector('vhash-hi', qVec);
-    // item2 → perpendicular (dot ≈ 0) — use a different orthogonal vector
-    const perpVec = new Float32Array([1, 0, 0, 0]);
-    const qForPerp = new Float32Array([0, 1, 0, 0]); // ensure they are perpendicular
+    // item2 → genuinely orthogonal vector (dot = 0)
+    const perpRaw = new Float32Array([1, -1, 0, 0]);
+    const norm = Math.sqrt(2);
+    const perpVec = perpRaw.map(x => x / norm);
     await seedVector('vhash-lo', perpVec);
 
-    // Use a query vector that is perpendicular to perpVec but parallel to qVec
     const results = await scoreCandidates({
       candidates: [item1, item2],
       queryVec: qVec,
@@ -72,9 +72,11 @@ describe('scoreCandidates', () => {
       now,
     });
 
-    expect(results[0].item.id).toBe('sem-hi');
-    expect(results[0].factors.semantic).toBeGreaterThan(results[1].factors.semantic);
-    void qForPerp;
+    // Look up both results by id (not by order, since scoreCandidates returns input order)
+    const hiResult = results.find(r => r.item.id === 'sem-hi')!;
+    const loResult = results.find(r => r.item.id === 'sem-lo')!;
+    expect(hiResult.factors.semantic).toBeGreaterThan(loResult.factors.semantic);
+    expect(hiResult.score).toBeGreaterThan(loResult.score);
   });
 
   // 2. Title-prefix bumps ties

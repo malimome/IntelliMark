@@ -59,3 +59,15 @@ Rewrote `src/ui/options/sections/model.ts` from a static 3-span local badge into
 1. The form's initial load is async (two parallel RPCs on mount); if the page unloads before they resolve the `.then()` callback is a no-op — benign but worth noting for any future teardown logic.
 2. `remote-config-set` accepts any Partial fields including `provider` alone, which could leave a stale `baseUrl` / `embedModel` from a previously stored config for a different provider; callers must send all relevant fields together or clear the old config first.
 3. `remote-test-connection` runs a full `testConnection()` call (one HTTP round-trip to `/embeddings`) which consumes API quota; there is no rate-limiting on repeated button clicks.
+
+## T6
+
+**Commit:** `b268803`
+
+**Summary:**
+Created `src/query/rerank.ts` with `rerankTop20(input, signal?)` — a session-scoped 50-entry LRU cache (Map insertion-order, delete+reinsert on hit, evict first key on overflow) keyed by SHA-1 of `query + '|' + candidateIds`. On cache miss, lazily imports `features.js`, `remote-config.ts`, and `settings-secret.ts`; returns input order unchanged if RERANK flag is off, no config, or no API key; otherwise calls `createRemoteClient(...).rerank(...)` and appends any ids missing from the remote response in original order. Added `_clearRerankCacheForTest()` for test isolation. Extended `SearchResponse` with `refineToken?: string` (crypto.randomUUID). The fire-and-forget appended to `engine.search()` checks `results.length >= 2`, verifies the flag and remote config via dynamic imports, builds candidate text from the already-resolved `RankedResult` fields (+ optional snippet first chunk), calls `rerankTop20`, then broadcasts `{ type: 'refine-ready', refineToken, orderedIds }` via `browser.runtime.sendMessage`; the entire chain is wrapped in try/catch (logs a warning on error). Results array is never mutated in place. Added 7 rerank unit tests and 4 engine tests. All checks pass: tests (685 ✓), lint ✓, typecheck ✓, build ✓, size ✓ (background 68.5 KB gz, under 100 KB budget).
+
+**Concerns:**
+1. The fire-and-forget guard in `engine.ts` and the guard inside `rerankTop20` both perform the same three IDB reads (feature flag, remote config, API key) on every cache miss, doubling the storage round-trips. Acceptable since it's a background operation, but could be eliminated by passing a pre-resolved config into `rerankTop20`.
+2. `browser.runtime.sendMessage` broadcasts to ALL extension contexts (background, popup, sidepanel, options). If multiple contexts are open simultaneously each would receive the refine-ready message; T7 must be robust to receiving the message in contexts that don't have a matching search in flight.
+3. The SHA-1 cache key uses the candidate order as provided (not sorted), so two calls with the same candidates in different order produce different keys and both go to the remote. This is intentional (order matters for re-ranking context) but worth noting.

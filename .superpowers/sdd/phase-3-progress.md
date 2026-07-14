@@ -44,13 +44,50 @@ Created `src/indexer/extract.ts` with `Extracted` interface and `extractArticle(
 
 ## T4
 
-**Commit:** 01da1f9 (2026-07-14)
+**Commit:** 01da1f9 (2026-07-14) — initial bundle
 
 Created `src/indexer/content-script/snippet.ts` — a self-invoking async IIFE that calls `extractArticle(document)`, wraps errors gracefully, and sends `{type:'snippet-extracted', payload:{url, extracted, error?}}` via `browser.runtime.sendMessage`. The `browser` global is typed via a `declare const` referencing `import type { Browser } from '../../platform/index.js'`, satisfying both TypeScript and the `no-restricted-imports` ESLint rule. Added `SnippetExtractedMessage` and `ContentScriptMessages` to `src/shared/rpc-protocol.ts`. Wired a separate IIFE esbuild entry in `build/esbuild.config.mjs` (format: iife, bundles Readability, not in main entry list). Budget of 60 KB gz added in `build/check-sizes.mjs`; actual size 11.7 KB gz. Four tests (happy-dom env, vi.doMock + vi.resetModules per test) cover: success, null extraction, thrown error, and exactly-once-on-import semantics.
 
 **Verification:** ✓ pnpm test (399 tests), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build (dist/{chromium,firefox}/content-script/snippet.js), ✓ pnpm check:size (11.7 KB gz < 60 KB; background 35.4 KB unchanged)
 
-**Concerns:**
-1. `webextension-polyfill` is NOT bundled into the content-script IIFE — `browser` relies on the native global available in MV3 Chrome (≥105) and Firefox. Older Chrome versions that lack native `browser` would need the polyfill injected first; this is consistent with the project's MV3-only target but worth documenting.
+**Concerns (resolved):**
+1. ~~`webextension-polyfill` is NOT bundled~~ → **FIXED in bad826f**
 2. The content-script esbuild entry runs a second `build()` call sequentially (after the main ESM build) rather than in parallel. For CI build time this is negligible (~5 ms), but could be parallelised with `Promise.all` if the build list grows.
 3. `_ready` export is included in the IIFE bundle output (harmless since IIFE wraps everything in a closure), but test code must remember to `await _ready` before asserting; a missed await would produce a false-positive silent pass.
+
+### T4 fix
+
+**Commit:** bad826f (2026-07-14)
+
+Chromium content scripts do not expose a native `browser` global (only `chrome`). Fixed by importing `webextension-polyfill` directly in `snippet.ts` so it's bundled into the IIFE, allowing both Chromium and Firefox to work seamlessly. Updated tests to mock `webextension-polyfill` via `vi.mock()` instead of stubbing globalThis. Updated `eslint.config.js` to exclude `src/indexer/content-script/` from the `no-restricted-imports` rule since this bundle needs direct polyfill access.
+
+**Verification:** ✓ pnpm test (399 tests), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (14.4 KB gz, well under 60 KB budget)
+
+**Bundle size:** 14.4 KB (gzipped) — polyfill adds ~15 KB uncompressed (~2.7 KB gz).
+
+
+## T5
+
+**Commit:** 72cfbee (2026-07-14)
+
+Replaced `src/storage/snippets.ts` stub with a full IndexedDB-backed implementation: `SnippetRow` interface, `capText()` (binary search + word-boundary walk-back + decode-safe UTF-8 hard cut via `TextDecoder({fatal:false})`), `computeHash()` (SHA-256 via `crypto.subtle`, first 32 hex chars), and the full `snippets` API (`upsert`, `getByHash`, `getByItemId`, `getAll`, `deleteByItemId`, `count`, `clear`). `getByItemId`/`deleteByItemId` use cursor scans (by-itemId index deferred to T13). Created `src/indexer/snippet-handler.ts` with `handleSnippet()` that canonicalizes the URL, looks up the item, caps + chunks + embeds text, persists vectors via `vectors.getOrPut`, upserts the snippet row, and calls `lex.addSnippetText` with the first 500 chars of chunk-0. Unfetchable path stores a stub without touching vectors or lex. Extended `src/query/lex.ts` `LexIndex` with `addSnippetText()` backed by an internal shadow `Map<string, LexDoc>`; serialize/deserialize emit a `{shadow, ms}` JSON envelope with graceful old-format fallback. Added `snippet`, `snippet_opportunistic`, `crawl_cursor`, `crawl_progress`, `sidebar_enabled` keys to `META_KEYS`. Typed `snippet-set-enabled` and `snippet-get-status` RPC methods (handlers in T6/T8). Added 33 new tests (432 total from 399).
+
+**Verification:** ✓ pnpm test (432 tests), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (background 36.0 KB gz, well under 100 KB budget)
+
+**Concerns:**
+1. `router.getModelId()` does not exist; `snippet-handler.ts` uses a `'unknown'` placeholder with a TODO comment. Whoever adds the API in a later task should update the call site.
+2. `getByItemId`/`deleteByItemId` are O(n) cursor scans; acceptable now but will degrade for large snippet stores — T13 should add a by-itemId index if the store grows beyond a few thousand rows.
+3. Old-format lex blobs (pre-snippet, serialized without the `{shadow, ms}` wrapper) are loaded with `shadowMap = new Map()`; existing snippet text is not back-filled into the shadow, so `addSnippetText` on a deserialized-from-old-format lex starts with an empty shadow. This is intentional (graceful degradation) but means a one-time shadow rebuild would be needed for existing installations — acceptable for a beta.
+
+## T6
+
+**Commit:** 4a569c8 (2026-07-14)
+
+Created `src/indexer/producers/opportunistic-snippet.ts` with `installOpportunisticSnippet(b?)` and `_resetOpportunisticSnippetForTest()`. On `tabs.onUpdated(status==='complete')` for http(s) URLs, the producer checks `SNIPPET_OPPORTUNISTIC_ENABLED`, `hasAllUrls()`, an indexed item, and whether an existing snippet is fresh (<30 days); if all gates pass it debounces 3 s per tabId then calls `browser.scripting.executeScript({target:{tabId}, files:['content-script/snippet.js']})`. A `runtime.onMessage` listener (co-registered in the same module) filters for `type === 'snippet-extracted'` and dispatches to `handleSnippet(msg.payload)`. Registered two new RPCs in `src/background/index.ts`: `snippet-set-enabled` (sets both `SNIPPET_ENABLED` + `SNIPPET_OPPORTUNISTIC_ENABLED`, calls `requestAllUrls()` / `removeAllUrls()`) and `snippet-get-status` (returns `{enabled, opportunistic, total, unfetchable}` from meta + snippet store count). Updated three existing background tests (`wiring.test.ts`, `rpc-search.test.ts`, `oninstalled.test.ts`) to mock the new producer. Added 11 new unit tests (443 total from 432).
+
+**Verification:** ✓ pnpm test (443 tests), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (background 38.1 KB gz < 100 KB budget)
+
+**Concerns:**
+1. `snippet-set-enabled` sets both `SNIPPET_ENABLED` and `SNIPPET_OPPORTUNISTIC_ENABLED` to the same value. T8 will add a separate opportunistic sub-toggle; when it does, the RPC handler should be updated so disabling the main toggle only clears `SNIPPET_ENABLED` while preserving the opportunistic preference.
+2. `removeAllUrls()` is called unconditionally when disabling snippet capture. If a future T8 bulk-crawl toggle also uses `<all_urls>`, this would revoke too eagerly. The spec acknowledges this ("T8 will refine").
+3. The opportunistic producer reinstalls a fresh `onMessage` listener on every `installOpportunisticSnippet` call (no singleton guard). This is fine for production (called once at bootstrap) but callers must pair each `install` call with a `_reset` call in tests to avoid listener leaks.

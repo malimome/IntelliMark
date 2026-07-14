@@ -1,0 +1,47 @@
+import { describe, it, expect, vi } from 'vitest';
+
+// Build fake browser.runtime for both sides.
+type Listener = (msg: unknown, sender: unknown, sendResponse: (r: unknown) => void) => boolean | void | Promise<void>;
+
+function makeFakeBrowser() {
+  const listeners: Listener[] = [];
+  return {
+    runtime: {
+      onMessage: { addListener: (l: Listener) => { listeners.push(l); } },
+      sendMessage: async (msg: unknown) => {
+        for (const l of listeners) {
+          let response: unknown;
+          const r = l(msg, {}, (v) => { response = v; });
+          if (r === true) {
+            // async — wait one tick for handler to call sendResponse
+            await new Promise(res => setTimeout(res, 0));
+            await new Promise(res => setTimeout(res, 0));
+          }
+          if (response !== undefined) return response;
+        }
+        return undefined;
+      }
+    }
+  };
+}
+
+// Import lazily so we can inject the fake.
+const fake = makeFakeBrowser();
+vi.mock('../../../src/platform/index.js', () => ({ browser: fake }));
+
+const { registerHandler, startRpcServer } = await import('../../../src/background/rpc.js');
+const { rpc } = await import('../../../src/ui/shared/rpc.js');
+
+describe('rpc round-trip', () => {
+  it('returns the handler value', async () => {
+    registerHandler('ping', async () => 'pong');
+    startRpcServer();
+    await expect(rpc<string>('ping')).resolves.toBe('pong');
+  });
+
+  it('surfaces handler errors', async () => {
+    registerHandler('boom', async () => { throw new Error('kaboom'); });
+    startRpcServer();
+    await expect(rpc<void>('boom')).rejects.toThrow('kaboom');
+  });
+});

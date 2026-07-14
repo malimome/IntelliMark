@@ -143,3 +143,27 @@ Created offline re-rank benchmark harness. Added `test/eval/fixtures/rerank-fixt
 1. The 10-fixture corpus is signal-only: it catches a completely broken re-rank pipeline but cannot distinguish between model quality tiers. Expanding to 30-50 fixtures before using this as a release gate would increase statistical confidence.
 2. Canned responses in `rerank-responses.json` represent a hypothetical ideal model; they do not validate that any specific live endpoint achieves this ordering. Periodic `RUN_REAL=1` runs are recommended to keep the harness honest.
 3. The `beforeAll` in `rerank.eval.ts` clears the LRU cache before each fixture call via `_clearRerankCacheForTest()` — this is the correct pattern but means the harness bypasses cache hit paths. A future test could specifically exercise the cache-hit branch in a benchmark context.
+
+## Review fixes
+
+**Commits:** `9fb63c4` (Fix 1), `cd2c4da` (Fix 2)
+
+### Fix 1 — embedQuery stays local until reembed lands (Critical)
+
+`src/models/router.ts` `embedQuery` was routing to the remote embedder when `REMOTE_MODEL` was on, but the corpus is always indexed with 384-dim local MiniLM-L6-v2 vectors. Remote providers return different dims (OpenAI 1536, Ollama 768), causing `dot()` in `dot-wasm.ts` to throw a length mismatch on every keystroke.
+
+**Changes:**
+- `src/models/router.ts` — `embedQuery` hardwired to local `embed()`; JSDoc note added explaining deferral and referencing the Phase 4 plan. `refreshModelId` simplified to always return `local:MiniLM-L6-v2` (remote-config read removed). Remote import scaffolding kept and re-exported for Phase 5 wiring. `getRemoteSetup` and the `REMOTE_MODEL` feature-flag branch deleted.
+- `src/ui/options/sections/intelligence.ts` — REMOTE_MODEL row description updated to "Route re-ranking and auto-tagging through your configured remote provider. Embeddings remain local for this release."
+- `docs/superpowers/plans/2026-07-14-intellimark-v2-phase-4.md` — NOTE added under Task 4 and Task 5; "### Deferred to Phase 5" subsection added at end of doc.
+- `test/unit/models/router.test.ts` — removed 2 tests (remote embed routing, refreshModelId reflecting remote config); repurposed 2 others to assert the remote client is never called; net -2 router tests.
+
+### Fix 2 — feature-flag-set calls refreshModelId for REMOTE_MODEL (High)
+
+`feature-flag-set` in `src/background/index.ts` was not calling `refreshModelId()` after toggling `REMOTE_MODEL`, leaving the cached model id stale relative to the `remote-config-set` / `remote-key-set` / `remote-key-clear` handlers that all call it.
+
+**Changes:**
+- `src/background/index.ts` — handler now `await refreshModelId()` when `name === 'REMOTE_MODEL'`.
+- `test/unit/background/remote-handlers.test.ts` — 3 new `feature-flag-set` tests: `refreshModelId` called on REMOTE_MODEL toggle-on, toggle-off; NOT called for RERANK/AUTOTAG/TAB_DEDUP.
+
+**Final counts:** tests 742 → 743 (+3 remote-handlers, -2 router), lint ✓, typecheck ✓, build ✓, size ✓ (background 69.8 KB gz / 100 budget).

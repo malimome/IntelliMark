@@ -13,9 +13,10 @@ vi.mock('../../../../src/platform/permissions.js', () => ({
 
 vi.mock('../../../../src/storage/meta.js', () => ({
   META_KEYS: {
+    SNIPPET_ENABLED: 'snippet_enabled',
     SNIPPET_OPPORTUNISTIC_ENABLED: 'snippet_opportunistic_enabled',
   },
-  meta: { get: vi.fn() },
+  meta: { get: vi.fn(), set: vi.fn() },
 }));
 
 vi.mock('../../../../src/storage/items.js', () => ({
@@ -30,19 +31,31 @@ vi.mock('../../../../src/indexer/snippet-handler.js', () => ({
   handleSnippet: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock('../../../../src/indexer/producers/bulk-crawl.js', () => ({
+  crawlProgress: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Lazy imports after vi.mock declarations.
 // ---------------------------------------------------------------------------
-const { installOpportunisticSnippet, _resetOpportunisticSnippetForTest } =
-  await import('../../../../src/indexer/producers/opportunistic-snippet.js');
-const { hasAllUrls } = await import('../../../../src/platform/permissions.js');
+const {
+  installOpportunisticSnippet,
+  _resetOpportunisticSnippetForTest,
+  setSnippetEnabled,
+  setSnippetOpportunistic,
+} = await import('../../../../src/indexer/producers/opportunistic-snippet.js');
+const { hasAllUrls, requestAllUrls, removeAllUrls } = await import('../../../../src/platform/permissions.js');
 const { meta } = await import('../../../../src/storage/meta.js');
 const { items } = await import('../../../../src/storage/items.js');
 const { snippets } = await import('../../../../src/storage/snippets.js');
 const { handleSnippet } = await import('../../../../src/indexer/snippet-handler.js');
+const { crawlProgress } = await import('../../../../src/indexer/producers/bulk-crawl.js');
 
 const mockHasAllUrls = vi.mocked(hasAllUrls);
+const mockRequestAllUrls = vi.mocked(requestAllUrls);
+const mockRemoveAllUrls = vi.mocked(removeAllUrls);
 const mockMetaGet = vi.mocked(meta.get);
+const mockMetaSet = vi.mocked(meta.set);
 const mockGetByCanonicalUrl = vi.mocked(items.getByCanonicalUrl);
 const mockGetByItemId = vi.mocked(snippets.getByItemId);
 const mockHandleSnippet = vi.mocked(handleSnippet);
@@ -246,5 +259,75 @@ describe('opportunistic snippet producer', () => {
     // Should not throw
     await expect(vi.runAllTimersAsync()).resolves.not.toThrow();
     expect(b._executeScript).toHaveBeenCalledOnce();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Decoupled toggle tests (setSnippetEnabled / setSnippetOpportunistic)
+// ---------------------------------------------------------------------------
+
+const idleCrawlProgress = { state: 'idle' as const, total: 0, done: 0, failed: 0, cursor: null, startedAt: null };
+const mockCrawlProgress = vi.mocked(crawlProgress);
+
+describe('setSnippetEnabled', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMetaSet.mockResolvedValue(undefined);
+    mockRemoveAllUrls.mockResolvedValue(true);
+    mockCrawlProgress.mockResolvedValue(idleCrawlProgress);
+  });
+
+  it('enables: requests <all_urls> then persists SNIPPET_ENABLED=true', async () => {
+    mockRequestAllUrls.mockResolvedValue(true);
+    await setSnippetEnabled(true);
+    expect(mockRequestAllUrls).toHaveBeenCalledOnce();
+    expect(mockMetaSet).toHaveBeenCalledWith('snippet_enabled', true);
+  });
+
+  it('enable denied: throws permission-denied and does NOT persist', async () => {
+    mockRequestAllUrls.mockResolvedValue(false);
+    await expect(setSnippetEnabled(true)).rejects.toThrow('permission-denied');
+    expect(mockMetaSet).not.toHaveBeenCalled();
+  });
+
+  it('disable: persists SNIPPET_ENABLED=false and revokes <all_urls> when crawl is idle', async () => {
+    mockCrawlProgress.mockResolvedValue(idleCrawlProgress);
+    await setSnippetEnabled(false);
+    expect(mockMetaSet).toHaveBeenCalledWith('snippet_enabled', false);
+    expect(mockRemoveAllUrls).toHaveBeenCalledOnce();
+  });
+
+  it('disable: does NOT revoke <all_urls> when crawl is running', async () => {
+    mockCrawlProgress.mockResolvedValue({ ...idleCrawlProgress, state: 'running' });
+    await setSnippetEnabled(false);
+    expect(mockMetaSet).toHaveBeenCalledWith('snippet_enabled', false);
+    expect(mockRemoveAllUrls).not.toHaveBeenCalled();
+  });
+});
+
+describe('setSnippetOpportunistic', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMetaSet.mockResolvedValue(undefined);
+    mockRemoveAllUrls.mockResolvedValue(true);
+  });
+
+  it('enables: requests <all_urls> then persists SNIPPET_OPPORTUNISTIC_ENABLED=true', async () => {
+    mockRequestAllUrls.mockResolvedValue(true);
+    await setSnippetOpportunistic(true);
+    expect(mockRequestAllUrls).toHaveBeenCalledOnce();
+    expect(mockMetaSet).toHaveBeenCalledWith('snippet_opportunistic_enabled', true);
+  });
+
+  it('enable denied: throws permission-denied and does NOT persist', async () => {
+    mockRequestAllUrls.mockResolvedValue(false);
+    await expect(setSnippetOpportunistic(true)).rejects.toThrow('permission-denied');
+    expect(mockMetaSet).not.toHaveBeenCalled();
+  });
+
+  it('disable: persists SNIPPET_OPPORTUNISTIC_ENABLED=false, does NOT revoke <all_urls>', async () => {
+    await setSnippetOpportunistic(false);
+    expect(mockMetaSet).toHaveBeenCalledWith('snippet_opportunistic_enabled', false);
+    expect(mockRemoveAllUrls).not.toHaveBeenCalled();
   });
 });

@@ -3,10 +3,12 @@ import { meta, META_KEYS } from '../../storage/meta.js';
 import { items } from '../../storage/items.js';
 import { snippets } from '../../storage/snippets.js';
 import { canonicalize } from '../canonicalize.js';
-import { hasAllUrls } from '../../platform/permissions.js';
+import { hasAllUrls, requestAllUrls, removeAllUrls } from '../../platform/permissions.js';
 import { handleSnippet } from '../snippet-handler.js';
 import { log } from '../../shared/log.js';
 import type { SnippetExtractedMessage } from '../../shared/rpc-protocol.js';
+import { registerHandler } from '../../background/rpc.js';
+import { crawlProgress } from './bulk-crawl.js';
 
 type Browser = typeof defaultBrowser;
 
@@ -21,6 +23,34 @@ type OnMessageCb = Parameters<typeof defaultBrowser.runtime.onMessage.addListene
 let _tabsCb: TabsUpdatedCb | null = null;
 let _msgCb: OnMessageCb | null = null;
 let _browser: Browser | null = null;
+
+// ---------------------------------------------------------------------------
+// Exported toggle helpers (also registered as RPC handlers in installOpportunisticSnippet)
+// ---------------------------------------------------------------------------
+
+export async function setSnippetEnabled(on: boolean): Promise<void> {
+  if (on) {
+    const granted = await requestAllUrls();
+    if (!granted) throw new Error('permission-denied');
+    await meta.set(META_KEYS.SNIPPET_ENABLED, true);
+  } else {
+    await meta.set(META_KEYS.SNIPPET_ENABLED, false);
+    const progress = await crawlProgress();
+    if (progress.state !== 'running') {
+      await removeAllUrls();
+    }
+  }
+}
+
+export async function setSnippetOpportunistic(on: boolean): Promise<void> {
+  if (on) {
+    const granted = await requestAllUrls();
+    if (!granted) throw new Error('permission-denied');
+    await meta.set(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED, true);
+  } else {
+    await meta.set(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED, false);
+  }
+}
 
 export function installOpportunisticSnippet(b: Browser = defaultBrowser): void {
   _browser = b;
@@ -80,6 +110,10 @@ export function installOpportunisticSnippet(b: Browser = defaultBrowser): void {
 
   _msgCb = msgCb as OnMessageCb;
   b.runtime.onMessage.addListener(msgCb as OnMessageCb);
+
+  // Register snippet toggle RPC handlers.
+  registerHandler('snippet-set-enabled', async (enabled) => setSnippetEnabled(enabled as boolean));
+  registerHandler('snippet-set-opportunistic', async (enabled) => setSnippetOpportunistic(enabled as boolean));
 
   log.info('opportunistic snippet listener installed');
 }

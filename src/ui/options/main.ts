@@ -2,6 +2,7 @@ import { rpc as rpcRaw } from '../shared/rpc.js';
 import type { RpcMethodMap } from '../../shared/rpc-protocol.js';
 import { mountModel } from './sections/model.js';
 import { mountSources } from './sections/sources.js';
+import { mountSnippets } from './sections/snippets.js';
 import { mountStorage } from './sections/storage.js';
 import { mountSearch } from './sections/search.js';
 import { mountPrivacy } from './sections/privacy.js';
@@ -15,6 +16,7 @@ const rpc = rpcRaw as unknown as RpcClient;
 
 mountModel(document.querySelector('.model-mount')!, rpc);
 mountSources(document.querySelector('.sources-mount')!, rpc);
+mountSnippets(document.querySelector('.snippets-mount')!, rpc);
 mountStorage(document.querySelector('.storage-mount')!, rpc);
 mountSearch(document.querySelector('.search-mount')!, rpc);
 mountPrivacy(document.querySelector('.privacy-mount')!, rpc);

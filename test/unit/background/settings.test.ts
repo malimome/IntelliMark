@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Mock platform/permissions so clearAll's dynamic import is intercepted.
+vi.mock('../../../src/platform/permissions.js', () => ({
+  removeAllUrls: vi.fn().mockResolvedValue(true),
+  hasAllUrls: vi.fn().mockResolvedValue(false),
+  requestAllUrls: vi.fn().mockResolvedValue(false),
+}));
+
 import { items } from '../../../src/storage/items.js';
 import { vectors } from '../../../src/storage/vectors.js';
 import { meta, META_KEYS } from '../../../src/storage/meta.js';
@@ -9,11 +17,13 @@ import {
   sourcesGet,
   sourcesToggle,
   storageUsage,
+  storageUsageDetailed,
   storageSetBudget,
   clearAll,
   searchSettingsGet,
   searchSettingsSet,
 } from '../../../src/background/settings.js';
+import { removeAllUrls } from '../../../src/platform/permissions.js';
 
 // Provide a shared lex for clearAll tests.
 const lex = createLex();
@@ -116,6 +126,15 @@ describe('settings — clearAll', () => {
     expect(await vectors.count()).toBe(0);
     expect(lex.size()).toBe(0);
   });
+
+  it('calls removeAllUrls to revoke <all_urls> permission', async () => {
+    const mockRemove = vi.mocked(removeAllUrls);
+    mockRemove.mockClear();
+
+    await clearAll();
+
+    expect(mockRemove).toHaveBeenCalledOnce();
+  });
 });
 
 describe('settings — searchSettingsGet', () => {
@@ -160,5 +179,40 @@ describe('settings — searchSettingsSet', () => {
 
   it('rejects halflifeDays > 365', async () => {
     await expect(searchSettingsSet({ halflifeDays: 366 })).rejects.toThrow();
+  });
+});
+
+describe('settings — storageUsageDetailed', () => {
+  it('returns correct shape with zero data', async () => {
+    const d = await storageUsageDetailed();
+    expect(d).toHaveProperty('totalBytes');
+    expect(d).toHaveProperty('budgetBytes');
+    expect(d.items).toHaveProperty('count');
+    expect(d.items).toHaveProperty('bytes');
+    expect(d.vectors).toHaveProperty('count');
+    expect(d.snippets).toHaveProperty('count');
+    expect(d.lex).toHaveProperty('bytes');
+    expect(d.meta).toHaveProperty('bytes');
+    expect(d.jobs).toHaveProperty('count');
+  });
+
+  it('reflects seeded item count and non-zero bytes', async () => {
+    await items.upsert({ id: 'x1', url: 'https://example.com/', title: 'Ex', source: 'bookmark', createdAt: 1, visitCount: 0 });
+    const d = await storageUsageDetailed();
+    expect(d.items.count).toBe(1);
+    expect(d.items.bytes).toBeGreaterThan(0);
+  });
+
+  it('uses stored budget', async () => {
+    await meta.set(META_KEYS.STORAGE_BUDGET_BYTES, 100 * 1024 * 1024);
+    const d = await storageUsageDetailed();
+    expect(d.budgetBytes).toBe(100 * 1024 * 1024);
+  });
+
+  it('reflects lex bytes after saveLex', async () => {
+    const { saveLex } = await import('../../../src/storage/lex.js');
+    await saveLex(new Uint8Array([1, 2, 3, 4]));
+    const d = await storageUsageDetailed();
+    expect(d.lex.bytes).toBe(4);
   });
 });

@@ -3,9 +3,11 @@ import { items } from '../storage/items.js';
 import { vectors } from '../storage/vectors.js';
 import { snippets } from '../storage/snippets.js';
 import { openDb } from '../storage/db.js';
+import { loadLex } from '../storage/lex.js';
 import { getSharedLex } from '../indexer/handlers.js';
 import { STORAGE_BUDGET_BYTES, SEARCH_SETTINGS_DEFAULT } from '../shared/config.js';
 import type { Source } from '../shared/item-types.js';
+import type { VectorRow } from '../storage/vectors.js';
 
 const MIN_BUDGET = 10 * 1024 * 1024;  // 10 MB
 const MAX_BUDGET = 500 * 1024 * 1024; // 500 MB
@@ -86,6 +88,84 @@ export async function clearAll(): Promise<void> {
   // Reset lex singleton in memory.
   const lex = getSharedLex();
   if (lex) lex.clear();
+
+  // Revoke <all_urls> permission (dynamic import to avoid circular dependency).
+  const { removeAllUrls } = await import('../platform/permissions.js');
+  await removeAllUrls();
+}
+
+export type StorageUsageDetailed = {
+  totalBytes: number;
+  budgetBytes: number;
+  items: { count: number; bytes: number };
+  vectors: { count: number; bytes: number };
+  snippets: { count: number; bytes: number };
+  lex: { bytes: number };
+  meta: { bytes: number };
+  jobs: { count: number; bytes: number };
+};
+
+export async function storageUsageDetailed(): Promise<StorageUsageDetailed> {
+  const db = await openDb();
+
+  const allItems = await new Promise<unknown[]>((resolve, reject) => {
+    const tx = db.transaction('items', 'readonly');
+    const req = tx.objectStore('items').getAll();
+    req.onsuccess = () => resolve(req.result as unknown[]);
+    req.onerror = () => reject(req.error);
+  });
+  const itemsBytes = allItems.reduce<number>((s, r) => s + JSON.stringify(r).length, 0);
+
+  const allVectors = await new Promise<VectorRow[]>((resolve, reject) => {
+    const tx = db.transaction('vectors', 'readonly');
+    const req = tx.objectStore('vectors').getAll();
+    req.onsuccess = () => resolve(req.result as VectorRow[]);
+    req.onerror = () => reject(req.error);
+  });
+  const vectorsBytes = allVectors.reduce((s, r) => s + (r.bytes?.byteLength ?? 0), 0);
+
+  const allSnippets = await snippets.getAll();
+  const snippetsBytes = allSnippets.reduce((s, r) => s + r.bytes, 0);
+
+  const lexRaw = await loadLex();
+  const lexBytes = lexRaw?.byteLength ?? 0;
+
+  const allMeta = await new Promise<unknown[]>((resolve, reject) => {
+    const tx = db.transaction('meta', 'readonly');
+    const req = tx.objectStore('meta').getAll();
+    req.onsuccess = () => resolve(req.result as unknown[]);
+    req.onerror = () => reject(req.error);
+  });
+  const metaBytes = allMeta.reduce<number>((s, r) => s + JSON.stringify(r).length, 0);
+
+  const allJobs = await new Promise<unknown[]>((resolve, reject) => {
+    const tx = db.transaction('jobs', 'readonly');
+    const req = tx.objectStore('jobs').getAll();
+    req.onsuccess = () => resolve(req.result as unknown[]);
+    req.onerror = () => reject(req.error);
+  });
+  const jobsBytes = allJobs.reduce<number>((s, r) => s + JSON.stringify(r).length, 0);
+
+  const fallbackBytes = itemsBytes + vectorsBytes + snippetsBytes + lexBytes + metaBytes + jobsBytes;
+  let totalBytes = fallbackBytes;
+  try {
+    const est = await navigator.storage.estimate();
+    if (est.usage !== undefined) totalBytes = est.usage;
+  } catch { /* keep fallback sum */ }
+
+  const storedBudget = await meta.get<number>(META_KEYS.STORAGE_BUDGET_BYTES);
+  const budgetBytes = storedBudget ?? STORAGE_BUDGET_BYTES;
+
+  return {
+    totalBytes,
+    budgetBytes,
+    items: { count: allItems.length, bytes: itemsBytes },
+    vectors: { count: allVectors.length, bytes: vectorsBytes },
+    snippets: { count: allSnippets.length, bytes: snippetsBytes },
+    lex: { bytes: lexBytes },
+    meta: { bytes: metaBytes },
+    jobs: { count: allJobs.length, bytes: jobsBytes },
+  };
 }
 
 export async function searchSettingsGet(): Promise<{

@@ -48,10 +48,28 @@ export interface RpcMethodMap {
   'e2e-seed': { args: []; result: { seeded: number } };
   // T5: snippet capture RPCs (handlers registered in T6/T8)
   'snippet-set-enabled': { args: [enabled: boolean]; result: void };
+  'snippet-set-opportunistic': { args: [enabled: boolean]; result: void };
   'snippet-get-status': { args: []; result: { enabled: boolean; opportunistic: boolean; total: number; unfetchable: number } };
   // T7: bulk crawl RPCs (handlers registered via installBulkCrawl)
   'crawl-start': { args: []; result: { total: number } };
   'crawl-pause': { args: []; result: void };
   'crawl-cancel': { args: []; result: void };
   'crawl-progress': { args: []; result: import('../indexer/producers/bulk-crawl.js').CrawlProgress };
+  // T11: sidebar RPCs (handlers registered in T11)
+  'sidebar-context-get': { args: []; result: { url: string | null } };
+  'sidebar-similar': { args: [url: string]; result: { items: Array<{ id: string; title: string; url: string; score: number }> } };
+  // T9: detailed storage + rebuild RPCs
+  'storage-usage-detailed': { args: []; result: {
+    totalBytes: number;
+    budgetBytes: number;
+    items: { count: number; bytes: number };
+    vectors: { count: number; bytes: number };
+    snippets: { count: number; bytes: number };
+    lex: { bytes: number };
+    meta: { bytes: number };
+    jobs: { count: number; bytes: number };
+  }};
+  'rebuild-lex': { args: []; result: { enqueued: number } };
+  'rebuild-vectors': { args: []; result: { enqueued: number } };
+  'clear-history-index': { args: []; result: { removed: number } };
 }

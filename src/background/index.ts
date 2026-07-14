@@ -22,9 +22,10 @@ import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
 import * as settings from './settings.js';
+import * as rebuild from './rebuild.js';
 import { meta, META_KEYS } from '../storage/meta.js';
 import { snippets } from '../storage/snippets.js';
-import { requestAllUrls, removeAllUrls } from '../platform/permissions.js';
+import { registerSidebarHandlers } from './sidebar-handlers.js';
 
 declare const __E2E__: boolean;
 
@@ -100,18 +101,14 @@ async function bootstrap(): Promise<void> {
     registerHandler('search-settings-get', async () => settings.searchSettingsGet());
     registerHandler('search-settings-set', async (patch) =>
       settings.searchSettingsSet(patch as Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>));
+    // T9: detailed storage + rebuild RPCs
+    registerHandler('storage-usage-detailed', async () => settings.storageUsageDetailed());
+    registerHandler('rebuild-lex', async () => rebuild.rebuildLex());
+    registerHandler('rebuild-vectors', async () => rebuild.rebuildVectors());
+    registerHandler('clear-history-index', async () => rebuild.clearHistoryIndex());
 
-    // Snippet RPCs (T6)
-    registerHandler('snippet-set-enabled', async (enabled) => {
-      const on = enabled as boolean;
-      await meta.set(META_KEYS.SNIPPET_ENABLED, on);
-      await meta.set(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED, on);
-      if (on) {
-        await requestAllUrls();
-      } else {
-        await removeAllUrls();
-      }
-    });
+    // Snippet RPCs (T6/T8)
+    // snippet-set-enabled and snippet-set-opportunistic are registered by installOpportunisticSnippet() below.
     registerHandler('snippet-get-status', async () => {
       const enabled = (await meta.get<boolean>(META_KEYS.SNIPPET_ENABLED)) ?? false;
       const opportunistic = (await meta.get<boolean>(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED)) ?? false;
@@ -125,6 +122,9 @@ async function bootstrap(): Promise<void> {
     installStartupWarm();
     installOpportunisticSnippet();
     installBulkCrawl();
+
+    // Sidebar RPCs (T11)
+    registerSidebarHandlers(registerHandler);
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();

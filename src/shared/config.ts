@@ -20,3 +20,5 @@ export const EVICT_WEIGHTS = Object.freeze({
 });
 
 export const MAX_EMBED_BATCH = 8;
+
+export const HISTORY_DEBOUNCE_MS = 5 * 60 * 1000;

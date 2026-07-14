@@ -117,8 +117,10 @@ export function parseFilters(rewritten: string, now?: number): ParsedFilters {
   }
 
   // Step 2: scan UNQUOTED tokens only for NL time phrase.
-  // Replace quoted tokens with \x01N\x01 markers so their positions are
-  // preserved through the strip, then restore them afterwards.
+  // Replace quoted tokens with \x01N\x01 markers to preserve their positions.
+  // Scan contiguous non-marker runs for a time-phrase match so that a quoted
+  // token interleaved inside the phrase (e.g. last "foo" 7 days) correctly
+  // prevents matching — the join-then-replace approach was a no-op in that case.
   const quotedCache: string[] = [];
   const markedRemaining = remaining.map(tok => {
     if (tok.startsWith('"')) {
@@ -128,23 +130,41 @@ export function parseFilters(rewritten: string, now?: number): ParsedFilters {
     }
     return tok;
   });
-  const markedJoined = markedRemaining.join(' ');
-  // Build the unquoted-only string for parseTimePhrase (markers excluded).
-  const unquotedJoined = markedRemaining.filter(t => !t.startsWith('\x01')).join(' ');
-  let workingMarked = markedJoined;
 
-  const timePhraseResult = parseTimePhrase(unquotedJoined, ts);
-  if (timePhraseResult) {
+  // Longest phrase: "last N days/weeks/months" = 3 tokens; today/yesterday = 1.
+  const MAX_TIME_TOKENS = 3;
+  let timeTokenStart = -1;
+  let timeTokenEnd = -1;
+  let timePhraseResult: { from: number; to: number; consumed: string } | null = null;
+
+  for (let i = 0; i < markedRemaining.length && timePhraseResult === null; i++) {
+    if (markedRemaining[i].startsWith('\x01')) continue; // skip quoted-token markers
+    for (let j = Math.min(markedRemaining.length, i + MAX_TIME_TOKENS); j > i && timePhraseResult === null; j--) {
+      const slice = markedRemaining.slice(i, j);
+      if (slice.some(t => t.startsWith('\x01'))) continue; // non-contiguous run
+      const candidate = slice.join(' ');
+      const result = parseTimePhrase(candidate, ts);
+      if (result && result.consumed === candidate) {
+        timeTokenStart = i;
+        timeTokenEnd = j;
+        timePhraseResult = result;
+      }
+    }
+  }
+
+  let workingTokens: string[];
+  if (timePhraseResult !== null) {
     timePhrase = timePhraseResult.consumed;
     // Merge with explicit before/after: NL sets the base, explicit narrows.
     before = before !== undefined ? Math.min(before, timePhraseResult.to) : timePhraseResult.to;
     after = after !== undefined ? Math.max(after, timePhraseResult.from) : timePhraseResult.from;
-    // Strip the consumed phrase from the marked string (markers are unaffected).
-    workingMarked = markedJoined.replace(timePhraseResult.consumed, ' ').replace(/\s{2,}/g, ' ').trim();
+    workingTokens = [...markedRemaining.slice(0, timeTokenStart), ...markedRemaining.slice(timeTokenEnd)];
+  } else {
+    workingTokens = markedRemaining;
   }
 
-  // Step 3: re-tokenise and restore quoted tokens from markers before filtering.
-  const afterTimeTokens = tokenise(workingMarked).map(tok => {
+  // Step 3: restore quoted tokens from markers before filtering.
+  const afterTimeTokens = workingTokens.map(tok => {
     if (tok.startsWith('\x01') && tok.endsWith('\x01')) {
       return quotedCache[parseInt(tok.slice(1, -1), 10)];
     }

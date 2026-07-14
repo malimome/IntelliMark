@@ -249,6 +249,24 @@ describe('parseFilters', () => {
     expect(r.timePhrase).toBeUndefined();
   });
 
+  // ── Fix II1: interleaved quoted token must block NL time phrase match ──────
+  it('interleaved quoted token prevents time phrase: last "foo" 7 days react leaves text intact', () => {
+    const r = parseFilters('last "foo" 7 days react', NOW);
+    expect(r.text).toBe('last "foo" 7 days react');
+    expect(r.before).toBeUndefined();
+    expect(r.after).toBeUndefined();
+    expect(r.timePhrase).toBeUndefined();
+  });
+
+  it('leading quoted token still allows subsequent time phrase: "foo" last 7 days react', () => {
+    const r = parseFilters('"foo" last 7 days react', NOW);
+    expect(r.text).toContain('"foo"');
+    expect(r.text).toContain('react');
+    expect(r.before).toBe(NOW);
+    expect(r.after).toBe(NOW - 7 * 86400_000);
+    expect(r.timePhrase).toBe('last 7 days');
+  });
+
   // ── Fix I2: single-label host (localhost) accepted by site: ───────────────
   it('site:localhost is accepted as a single-label host', () => {
     const r = parseFilters('site:localhost react', NOW);

@@ -16,10 +16,14 @@ import { initEngine, search } from '../query/engine.js';
 import { getSharedLex, setSharedLex } from '../indexer/handlers.js';
 import { installOmnibox } from './omnibox.js';
 import { installStartupWarm } from './warm.js';
+import { installOpportunisticSnippet } from '../indexer/producers/opportunistic-snippet.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
 import * as settings from './settings.js';
+import { meta, META_KEYS } from '../storage/meta.js';
+import { snippets } from '../storage/snippets.js';
+import { requestAllUrls, removeAllUrls } from '../platform/permissions.js';
 
 declare const __E2E__: boolean;
 
@@ -96,8 +100,29 @@ async function bootstrap(): Promise<void> {
     registerHandler('search-settings-set', async (patch) =>
       settings.searchSettingsSet(patch as Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>));
 
+    // Snippet RPCs (T6)
+    registerHandler('snippet-set-enabled', async (enabled) => {
+      const on = enabled as boolean;
+      await meta.set(META_KEYS.SNIPPET_ENABLED, on);
+      await meta.set(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED, on);
+      if (on) {
+        await requestAllUrls();
+      } else {
+        await removeAllUrls();
+      }
+    });
+    registerHandler('snippet-get-status', async () => {
+      const enabled = (await meta.get<boolean>(META_KEYS.SNIPPET_ENABLED)) ?? false;
+      const opportunistic = (await meta.get<boolean>(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED)) ?? false;
+      const all = await snippets.getAll();
+      const total = all.length;
+      const unfetchable = all.filter((s) => s.status === 'unfetchable').length;
+      return { enabled, opportunistic, total, unfetchable };
+    });
+
     installOmnibox();
     installStartupWarm();
+    installOpportunisticSnippet();
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();

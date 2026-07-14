@@ -58,6 +58,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
       _state.whyOpen = null;
       notify();
     }),
+    reorderResults: vi.fn(),
   } as Store & { _state: PopupState };
 }
 

@@ -32,6 +32,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     setOverlay: vi.fn(),
     toggleWhy: vi.fn(),
     closeWhy: vi.fn(),
+    reorderResults: vi.fn(),
   };
 }
 

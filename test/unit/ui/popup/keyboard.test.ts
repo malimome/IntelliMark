@@ -66,6 +66,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     setOverlay: vi.fn((v: boolean) => { _state.overlay = v; notify(); }),
     toggleWhy: vi.fn((id: string) => { _state.whyOpen = _state.whyOpen === id ? null : id; notify(); }),
     closeWhy: vi.fn(() => { _state.whyOpen = null; notify(); }),
+    reorderResults: vi.fn(),
   };
 
   return store;

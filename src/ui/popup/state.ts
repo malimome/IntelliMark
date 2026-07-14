@@ -31,6 +31,7 @@ export type Store = {
   setOverlay(v: boolean): void;
   toggleWhy(id: string): void;
   closeWhy(): void;
+  reorderResults(orderedIds: string[]): void;
 };
 
 export function createStore(
@@ -172,6 +173,23 @@ export function createStore(
     notify();
   }
 
+  function reorderResults(orderedIds: string[]): void {
+    const current = _state.results;
+    const remaining = new Map(current.map(r => [r.id, r]));
+    const reordered: typeof current = [];
+    for (const id of orderedIds) {
+      const r = remaining.get(id);
+      if (r) { reordered.push(r); remaining.delete(id); }
+    }
+    // Append any ids not in orderedIds, in their original order.
+    for (const r of current) {
+      if (remaining.has(r.id)) reordered.push(r);
+    }
+    _state.results = reordered;
+    _state.highlight = 0;
+    notify();
+  }
+
   // Fire-and-forget banner check on construction.
   void rpc('banner-state')
     .then((result) => {
@@ -199,5 +217,6 @@ export function createStore(
     setOverlay,
     toggleWhy,
     closeWhy,
+    reorderResults,
   };
 }

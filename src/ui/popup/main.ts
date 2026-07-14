@@ -6,9 +6,33 @@ import { mountResultList } from './result-list.js';
 import { installKeyboard } from './keyboard.js';
 import { installFilterChips } from './filter-chips.js';
 import { mountWhyPanel } from './why-panel.js';
+import { mountRefinePill } from './refine-pill.js';
 import type { RpcClient } from './state.js';
+import type { SearchResponse } from '../../query/engine.js';
 
 const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
+
+// ─── Refine-ready state (module-level for testability) ────────────────────────
+
+let currentRefineToken: string | null = null;
+let pendingRefine: { token: string; orderedIds: string[] } | null = null;
+let cursorMovedSinceSearch = false;
+
+export function _resetRefineStateForTest(): void {
+  currentRefineToken = null;
+  pendingRefine = null;
+  cursorMovedSinceSearch = false;
+}
+
+export function getPopupRefineStateForTest(): {
+  currentRefineToken: string | null;
+  pendingRefine: { token: string; orderedIds: string[] } | null;
+  cursorMovedSinceSearch: boolean;
+} {
+  return { currentRefineToken, pendingRefine, cursorMovedSinceSearch };
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
 
 function boot(): void {
   const bannerEl = document.getElementById('banner')!;
@@ -21,20 +45,58 @@ function boot(): void {
   const whyRootEl = document.getElementById('why-popover-root')!;
   const pinTabBtn = document.getElementById('pin-tab') as HTMLButtonElement | null;
 
-  const store = createStore(rpc);
+  // Wrap rpc to capture refineToken from each search response.
+  const wrappedRpc: RpcClient = async (method, ...args) => {
+    const result = await rpc(method, ...args);
+    if (method === 'search') {
+      currentRefineToken = (result as SearchResponse).refineToken ?? null;
+    }
+    return result;
+  };
+
+  const store = createStore(wrappedRpc);
   const searchBox = new SearchBox(store, searchEl);
   mountResultList(resultsEl, store);
-  installKeyboard(document.body, store, rpc);
+  installKeyboard(document.body, store, wrappedRpc);
   installFilterChips({
     chipsRoot: chipsEl,
     autocompleteRoot: acEl,
     input: searchBox.input,
     store,
-    rpc,
+    rpc: wrappedRpc,
   });
   mountWhyPanel(whyRootEl, store);
 
-  // Delegate .why button clicks from the results area
+  // Mount refine pill right after the search input.
+  const refinePill = mountRefinePill(searchEl, () => {
+    if (pendingRefine && pendingRefine.token === currentRefineToken) {
+      store.reorderResults(pendingRefine.orderedIds);
+      pendingRefine = null;
+    }
+    refinePill.hide();
+  });
+
+  // On every new keystroke: clear all refine state so stale pending is discarded.
+  searchBox.input.addEventListener('input', () => {
+    cursorMovedSinceSearch = false;
+    currentRefineToken = null;
+    pendingRefine = null;
+    refinePill.hide();
+  });
+
+  // Track cursor movement via arrow keys.
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      cursorMovedSinceSearch = true;
+    }
+  });
+
+  // Track result clicks.
+  resultsEl.addEventListener('click', () => {
+    cursorMovedSinceSearch = true;
+  });
+
+  // Delegate .why button clicks from the results area.
   resultsEl.addEventListener('click', (e: MouseEvent) => {
     const target = e.target as Element | null;
     if (!target) return;
@@ -77,7 +139,7 @@ function boot(): void {
         '<button id="btn-rebuild">Rebuild</button> ' +
         '<button id="btn-dismiss">Dismiss</button>';
       document.getElementById('btn-rebuild')?.addEventListener('click', () => {
-        void rpc('migrate-rebuild');
+        void wrappedRpc('migrate-rebuild');
       });
       document.getElementById('btn-dismiss')?.addEventListener('click', () => {
         void store.dismissBanner();
@@ -101,6 +163,29 @@ function boot(): void {
       overlayEl.hidden = true;
     }
   }
+
+  // Subscribe to refine-ready broadcasts from the engine.
+  browser.runtime.onMessage.addListener((msg: unknown) => {
+    if (
+      typeof msg !== 'object' ||
+      msg === null ||
+      (msg as Record<string, unknown>)['type'] !== 'refine-ready'
+    ) {
+      return false;
+    }
+    const m = msg as { type: 'refine-ready'; refineToken: string; orderedIds: string[] };
+    if (m.refineToken !== currentRefineToken) {
+      return false; // stale or from a different popup context
+    }
+    if (!cursorMovedSinceSearch && document.activeElement === searchBox.input) {
+      store.reorderResults(m.orderedIds);
+      pendingRefine = null;
+    } else {
+      pendingRefine = { token: m.refineToken, orderedIds: m.orderedIds };
+      refinePill.show();
+    }
+    return false;
+  });
 
   store.subscribe(render);
   render();

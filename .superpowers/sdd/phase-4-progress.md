@@ -119,3 +119,15 @@ Created `src/ui/options/sections/intelligence.ts` with `mountIntelligence(root, 
 1. `mountIntelligence` shares the same `RpcClient` type alias defined in every section file — a shared `types.ts` for options sections would reduce duplication across the growing section count.
 2. The `intel-banner-dismissed` key is a raw string constant in the section file with no reference to a shared storage-keys registry; if the key is ever refactored it must be updated manually.
 3. Warning state (per-flag "no API key" message) is not re-evaluated on re-mount if the user saves an API key in the Model section while the Intelligence section is already open — a storage listener or RPC event would be needed for live refresh.
+
+## T10
+
+**Commit:** `2bd8468`
+
+**Summary:**
+Created `src/ui/popup/dedup-banner.ts` exporting `installDedupBanner(hooks)` — renders a compact orange banner ("N duplicate tab groups found (M tabs)") when `TAB_DEDUP` flag is on. Clicking "Review" expands an inline checklist per cluster; the representative tab's checkbox is disabled+unchecked so it is never closed. "Close selected (X)" triggers `window.confirm` before calling `onClose(tabIds)` and then re-calls `refresh()`. Wired into `src/ui/popup/main.ts`: `getFeatureFlag('TAB_DEDUP')` checked on boot; if on, a `<div id="dedup-banner-container">` is inserted above `#search`, `refresh()` is called on load and on `window.focus` (500 ms debounced). Added two RPC helper exports (`detectTabDuplicates`, `closeTabDuplicates`) directly in `main.ts`. Added `vi.mock` for `features.js` in `main.test.ts` (flags off by default) to isolate existing tests. 19 new tests (6 unit in `dedup-banner.test.ts`, 5 new in `main.test.ts` after adding the 2 integration-lite). All checks pass: tests 742 ✓ (+19), lint ✓ (pre-existing T8 error unchanged), typecheck ✓, build ✓, size ✓ (popup 15.7 KB gz, well under 40 KB budget).
+
+**Concerns:**
+1. `window.confirm` is used for the tab-close guard, which is blocked by many browsers when the popup is not the focused window. Users who open the popup as a pinned tab may see the confirm dialog behave unexpectedly.
+2. The representative is chosen by lexicographic `itemId` sort (from T9's `detectClusters`); this may not always be the most "important" tab from the user's perspective, but it is deterministic and stable.
+3. The `window.focus` debounce at 500 ms means that rapid focus/blur cycles (e.g. switching between popup and a tab multiple times quickly) will coalesce into a single refresh, which is the desired behavior but may feel slightly stale on slow RPC responses.

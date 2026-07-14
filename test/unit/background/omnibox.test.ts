@@ -76,7 +76,7 @@ describe('installOmnibox', () => {
   it('maps results to {content: id, description: title — url} suggestions', async () => {
     vi.mocked(search).mockResolvedValue({
       results: [
-        { id: 'item-1', title: 'TypeScript', url: 'https://typescriptlang.org', score: 0.9, source: 'bookmark', canonicalUrl: 'https://typescriptlang.org', matchedFactors: [] },
+        { id: 'item-1', title: 'TypeScript', url: 'https://typescriptlang.org', score: 0.9, source: 'bookmark', canonicalUrl: 'https://typescriptlang.org', matchedFactors: [], factors: { semantic: 0, lex: 0.9, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 } },
       ],
       trace: {} as never,
     });
@@ -107,8 +107,8 @@ describe('installOmnibox', () => {
     // Two manual deferreds — we control when each search resolves.
     let resolveFirst!: (v: { results: unknown[]; trace: unknown }) => void;
     let resolveSecond!: (v: { results: unknown[]; trace: unknown }) => void;
-    const firstResult = { results: [{ id: 'r1', title: 'Stale', url: 'https://stale.com', score: 1, source: 'bookmark', canonicalUrl: 'https://stale.com', matchedFactors: [] }], trace: {} };
-    const secondResult = { results: [{ id: 'r2', title: 'Fresh', url: 'https://fresh.com', score: 1, source: 'bookmark', canonicalUrl: 'https://fresh.com', matchedFactors: [] }], trace: {} };
+    const firstResult = { results: [{ id: 'r1', title: 'Stale', url: 'https://stale.com', score: 1, source: 'bookmark', canonicalUrl: 'https://stale.com', matchedFactors: [], factors: { semantic: 0, lex: 0, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 } }], trace: {} };
+    const secondResult = { results: [{ id: 'r2', title: 'Fresh', url: 'https://fresh.com', score: 1, source: 'bookmark', canonicalUrl: 'https://fresh.com', matchedFactors: [], factors: { semantic: 0, lex: 0, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 } }], trace: {} };
     const firstPromise = new Promise<typeof firstResult>((res) => { resolveFirst = res as typeof resolveFirst; });
     const secondPromise = new Promise<typeof secondResult>((res) => { resolveSecond = res as typeof resolveSecond; });
 

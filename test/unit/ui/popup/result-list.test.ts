@@ -16,6 +16,7 @@ function makeResult(overrides: Partial<RankedResult> & { source: Source }): Rank
     canonicalUrl: overrides.canonicalUrl ?? 'https://example.com/path',
     score: overrides.score ?? 0.5,
     matchedFactors: overrides.matchedFactors ?? [],
+    factors: overrides.factors ?? { semantic: 0, lex: 0, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 },
   };
 }
 
@@ -28,6 +29,7 @@ function makeStore(initial: Partial<PopupState> = {}): { store: Store; notify: (
     highlight: 0,
     selected: new Set(),
     overlay: false,
+    whyOpen: null,
     ...initial,
   };
   const store: Store = {
@@ -43,6 +45,8 @@ function makeStore(initial: Partial<PopupState> = {}): { store: Store; notify: (
     clearSelection: vi.fn(),
     getSelectedOrHighlighted: vi.fn(() => []),
     setOverlay: vi.fn(),
+    toggleWhy: vi.fn(),
+    closeWhy: vi.fn(),
   };
   return {
     store,

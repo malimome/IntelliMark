@@ -17,6 +17,7 @@ function makeResult(id: string, source: Source): RankedResult {
     canonicalUrl: `https://example.com/${id}`,
     score: 0.5,
     matchedFactors: [],
+    factors: { semantic: 0, lex: 0, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 },
   };
 }
 
@@ -35,6 +36,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     highlight: 0,
     selected: new Set<string>(),
     overlay: false,
+    whyOpen: null,
     ...initial,
   };
 
@@ -62,6 +64,8 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
       return id ? [id] : [];
     }),
     setOverlay: vi.fn((v: boolean) => { _state.overlay = v; notify(); }),
+    toggleWhy: vi.fn((id: string) => { _state.whyOpen = _state.whyOpen === id ? null : id; notify(); }),
+    closeWhy: vi.fn(() => { _state.whyOpen = null; notify(); }),
   };
 
   return store;
@@ -171,16 +175,23 @@ describe('installKeyboard', () => {
   });
 
   // 9. Esc priority chain
-  it('9. Esc: overlay → selection → query → no-op', () => {
-    // Seed: overlay open + selection + query
+  it('9. Esc: overlay → whyOpen → selection → query → no-op', () => {
+    // Seed: overlay open + whyOpen + selection + query
     store._state.overlay = true;
+    store._state.whyOpen = 'a';
     store._state.selected.add('b');
     store._state.query = 'hello';
 
     root.dispatchEvent(key('Escape'));
     expect(store._state.overlay).toBe(false);
+    expect(store._state.whyOpen).toBe('a');        // NOT cleared yet
     expect(store._state.selected.size).toBe(1);   // NOT cleared
     expect(store._state.query).toBe('hello');       // NOT cleared
+
+    root.dispatchEvent(key('Escape'));
+    expect(store._state.whyOpen).toBe(null);       // now cleared
+    expect(store._state.selected.size).toBe(1);   // still set
+    expect(store._state.query).toBe('hello');       // still set
 
     root.dispatchEvent(key('Escape'));
     expect(store._state.selected.size).toBe(0);

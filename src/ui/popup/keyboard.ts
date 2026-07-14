@@ -69,6 +69,8 @@ export function installKeyboard(root: HTMLElement, store: Store, rpc: RpcClient)
       e.preventDefault();
       if (s.overlay) {
         store.setOverlay(false);
+      } else if (s.whyOpen !== null) {
+        store.closeWhy();
       } else if (s.selected.size > 0) {
         store.clearSelection();
       } else if (s.query !== '') {

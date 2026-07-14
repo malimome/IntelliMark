@@ -18,6 +18,7 @@ export type RankedResult = {
   canonicalUrl: string;
   score: number;
   matchedFactors: string[];
+  factors: ScoreFactors;
 };
 
 export type SearchOptions = { limit?: number; signal?: AbortSignal; now?: number };
@@ -160,6 +161,7 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     canonicalUrl: r.item.canonicalUrl,
     score: r.score,
     matchedFactors: FACTOR_KEYS.filter(k => r.factors[k] >= FACTOR_THRESHOLD),
+    factors: r.factors,
   }));
 
   // 18. Build trace + return

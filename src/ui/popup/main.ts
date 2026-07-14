@@ -1,9 +1,11 @@
 import { rpc as rpcRaw } from '../shared/rpc.js';
+import { browser } from '../../platform/index.js';
 import { createStore } from './state.js';
 import { SearchBox } from './search-box.js';
 import { mountResultList } from './result-list.js';
 import { installKeyboard } from './keyboard.js';
 import { installFilterChips } from './filter-chips.js';
+import { mountWhyPanel } from './why-panel.js';
 import type { RpcClient } from './state.js';
 
 const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
@@ -16,6 +18,8 @@ function boot(): void {
   const resultsEl = document.getElementById('results')!;
   const errorEl = document.getElementById('error')!;
   const overlayEl = document.getElementById('overlay')!;
+  const whyRootEl = document.getElementById('why-popover-root')!;
+  const pinTabBtn = document.getElementById('pin-tab') as HTMLButtonElement | null;
 
   const store = createStore(rpc);
   const searchBox = new SearchBox(store, searchEl);
@@ -28,6 +32,40 @@ function boot(): void {
     store,
     rpc,
   });
+  mountWhyPanel(whyRootEl, store);
+
+  // Delegate .why button clicks from the results area
+  resultsEl.addEventListener('click', (e: MouseEvent) => {
+    const target = e.target as Element | null;
+    if (!target) return;
+    const btn = target.closest<HTMLElement>('.why');
+    if (btn) {
+      e.stopPropagation();
+      const id = btn.dataset['resultId'];
+      if (id) store.toggleWhy(id);
+    }
+  });
+
+  // Pin-to-tab
+  if (pinTabBtn) {
+    pinTabBtn.addEventListener('click', () => {
+      const q = store.state().query;
+      const url = browser.runtime.getURL('ui/popup/index.html') +
+        '?q=' + encodeURIComponent(q) + '&pinned=1';
+      void browser.tabs.create({ url });
+    });
+  }
+
+  // Pinned-mode boot: read URL params
+  const params = new URLSearchParams(location.search);
+  if (params.get('pinned') === '1') {
+    document.body.dataset['pinned'] = '';
+  }
+  const initialQ = params.get('q');
+  if (initialQ) {
+    store.setQuery(initialQ);
+    searchBox.input.value = initialQ;
+  }
 
   function render(): void {
     const s = store.state();

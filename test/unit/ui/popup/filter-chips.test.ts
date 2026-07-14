@@ -14,6 +14,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     highlight: 0,
     selected: new Set<string>(),
     overlay: false,
+    whyOpen: null,
     ...initial,
   };
   function _notify(): void { for (const fn of subs) fn(); }
@@ -29,6 +30,8 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     clearSelection: vi.fn(),
     getSelectedOrHighlighted: vi.fn(() => []),
     setOverlay: vi.fn(),
+    toggleWhy: vi.fn(),
+    closeWhy: vi.fn(),
   };
 }
 

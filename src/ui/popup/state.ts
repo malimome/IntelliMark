@@ -11,6 +11,7 @@ export type PopupState = {
   highlight: number;
   selected: Set<string>;
   overlay: boolean;
+  whyOpen: string | null;
 };
 
 export type RpcClient = <M extends keyof import('../../shared/rpc-protocol.js').RpcMethodMap>(
@@ -28,6 +29,8 @@ export type Store = {
   clearSelection(): void;
   getSelectedOrHighlighted(): string[];
   setOverlay(v: boolean): void;
+  toggleWhy(id: string): void;
+  closeWhy(): void;
 };
 
 export function createStore(
@@ -43,6 +46,7 @@ export function createStore(
     highlight: 0,
     selected: new Set<string>(),
     overlay: false,
+    whyOpen: null,
   };
 
   const subscribers = new Set<() => void>();
@@ -158,6 +162,16 @@ export function createStore(
     notify();
   }
 
+  function toggleWhy(id: string): void {
+    _state.whyOpen = _state.whyOpen === id ? null : id;
+    notify();
+  }
+
+  function closeWhy(): void {
+    _state.whyOpen = null;
+    notify();
+  }
+
   // Fire-and-forget banner check on construction.
   void rpc('banner-state')
     .then((result) => {
@@ -183,5 +197,7 @@ export function createStore(
     clearSelection,
     getSelectedOrHighlighted,
     setOverlay,
+    toggleWhy,
+    closeWhy,
   };
 }

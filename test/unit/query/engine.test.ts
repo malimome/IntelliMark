@@ -236,5 +236,13 @@ describe('engine', () => {
     }
     // domain_boost should be absent: no boostedDomains configured, so all items have 0 domain_boost
     expect(top.matchedFactors).not.toContain('domain_boost');
+
+    // factors object is present and matches ScoreFactors shape
+    expect(top.factors).toBeDefined();
+    expect(typeof top.factors.semantic).toBe('number');
+    expect(typeof top.factors.lex).toBe('number');
+    expect(typeof top.factors.recency).toBe('number');
+    expect(top.factors.lex).toBeGreaterThan(0);
+    expect(top.factors.recency).toBeGreaterThan(0);
   });
 });

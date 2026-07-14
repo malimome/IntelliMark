@@ -20,6 +20,7 @@ function makeResponse(titles: string[] = []): SearchResponse {
       canonicalUrl: `https://example.com/${i}`,
       score: 1,
       matchedFactors: [],
+      factors: { semantic: 0, lex: 0, title_prefix: 0, source: 0, recency: 0, domain_boost: 0 },
     })),
     trace: {
       rewrite: { normalized: '' },

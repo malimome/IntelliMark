@@ -5,6 +5,7 @@ import { loadLex } from '../../../src/storage/lex.js';
 import * as lexStorage from '../../../src/storage/lex.js';
 import * as budgetModule from '../../../src/storage/budget.js';
 import { setWorkerFactory, resetWorker } from '../../../src/models/local.js';
+import { items } from '../../../src/storage/items.js';
 import type { WorkerLike, EmbedRequest, EmbedResponse } from '../../../src/models/protocol.js';
 import type { IndexPayload } from '../../../src/indexer/handlers.js';
 
@@ -193,5 +194,73 @@ describe('saveLex failure propagation', () => {
     vi.mocked(lexStorage.saveLex).mockRejectedValueOnce(new Error('IDB write failed'));
 
     await expect(handlers['index-bookmark'](BOOKMARK_PAYLOAD)).rejects.toThrow('IDB write failed');
+  });
+});
+
+describe('indexItem tag preservation (B1)', () => {
+  it('preserves existing tags when re-index payload omits tags', async () => {
+    // Pre-populate item with tags
+    await items.upsert({
+      id: 'bk-tag-test',
+      source: 'bookmark',
+      url: 'https://example.com/tag-test',
+      title: 'Tag Test',
+      tags: ['dev', 'ts'],
+      createdAt: 1000,
+      visitCount: 0,
+    });
+
+    // Re-index with payload that omits tags
+    await handlers['index-bookmark']({
+      id: 'bk-tag-test',
+      url: 'https://example.com/tag-test',
+      title: 'Tag Test Updated',
+    } as IndexPayload);
+
+    const stored = await items.getById('bk-tag-test');
+    expect(stored?.tags).toEqual(['dev', 'ts']);
+  });
+
+  it('explicit payload tags override existing tags', async () => {
+    await items.upsert({
+      id: 'bk-override',
+      source: 'bookmark',
+      url: 'https://example.com/override',
+      title: 'Override',
+      tags: ['a'],
+      createdAt: 1000,
+      visitCount: 0,
+    });
+
+    await handlers['index-bookmark']({
+      id: 'bk-override',
+      url: 'https://example.com/override',
+      title: 'Override',
+      tags: ['b'],
+    } as IndexPayload);
+
+    const stored = await items.getById('bk-override');
+    expect(stored?.tags).toEqual(['b']);
+  });
+
+  it('preserves existing createdAt when payload omits it', async () => {
+    await items.upsert({
+      id: 'bk-creat-test',
+      source: 'bookmark',
+      url: 'https://example.com/creat',
+      title: 'CreatedAt Test',
+      createdAt: 42000,
+      visitCount: 0,
+    });
+
+    await handlers['index-bookmark']({
+      id: 'bk-creat-test',
+      url: 'https://example.com/creat',
+      title: 'CreatedAt Test',
+      // no createdAt
+    } as IndexPayload);
+
+    const stored = await items.getById('bk-creat-test');
+    expect(stored?.createdAt).toBe(42000);
   });
 });

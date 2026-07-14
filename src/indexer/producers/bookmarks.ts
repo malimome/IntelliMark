@@ -5,10 +5,10 @@ import { meta, META_KEYS } from '../../storage/meta.js';
 import { canonicalize } from '../canonicalize.js';
 import { log } from '../../shared/log.js';
 
-type Browser = typeof defaultBrowser;
+export type Browser = typeof defaultBrowser;
 type BookmarkNode = { id: string; url?: string; title: string; parentId?: string };
 
-async function resolveFolderPath(b: Browser, parentId?: string): Promise<string[]> {
+export async function resolveFolderPath(b: Browser, parentId?: string): Promise<string[]> {
   const path: string[] = [];
   let cur = parentId;
   while (cur) {
@@ -35,6 +35,7 @@ export function installBookmarksListeners(b: Browser = defaultBrowser): void {
         url: node.url,
         title: node.title,
         folderPath,
+        tags: bookmarkExisting?.tags,
         createdAt: bookmarkExisting?.createdAt ?? Date.now(),
         visitCount: bookmarkExisting?.visitCount ?? 0,
       },

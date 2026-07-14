@@ -5,6 +5,7 @@ import { items } from '../storage/items.js';
 import { snippets, capText, computeHash, type SnippetRow } from '../storage/snippets.js';
 import { vectors } from '../storage/vectors.js';
 import { embedIndex, getModelId } from '../models/router.js';
+import { saveLex } from '../storage/lex.js';
 import type { SnippetExtractedMessage } from '../shared/rpc-protocol.js';
 
 export interface HandleSnippetDeps {
@@ -86,8 +87,8 @@ export async function handleSnippet(
   // Store per-chunk vectors and build the chunk record list.
   const chunkRecords: SnippetRow['chunks'] = [];
   for (let i = 0; i < chunkTexts.length; i++) {
-    // vectorHash = sha256(hash + '|' + i).slice(0, 32)
-    const vectorHash = await computeHash(hash, String(i));
+    // vectorHash = sha256(snippetHash + '|' + i + '|' + modelId).slice(0, 32)
+    const vectorHash = await computeHash(hash, `${i}|${getModelId()}`);
     const vec = vecs[i];
     await vectors.getOrPut(vectorHash, vec, vecNorm(vec), getModelId());
     chunkRecords.push({ index: i, text: chunkTexts[i], vectorHash });
@@ -113,6 +114,7 @@ export async function handleSnippet(
   const lex = getSharedLex();
   if (lex && chunkRecords.length > 0) {
     lex.addSnippetText(item.id, chunkRecords[0].text.slice(0, 500));
+    await saveLex(lex.serialize());
   }
 
   return row;

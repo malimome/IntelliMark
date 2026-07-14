@@ -41,6 +41,9 @@ async function hashString(input: string): Promise<string> {
 }
 
 async function indexItem(source: Source, payload: IndexPayload): Promise<void> {
+  // Fetch existing stored item to preserve tags/createdAt on re-index.
+  const existing = await items.getById(payload.id);
+
   const [vec] = await embedIndex([payload.title]);
   let sumSq = 0;
   for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
@@ -54,8 +57,8 @@ async function indexItem(source: Source, payload: IndexPayload): Promise<void> {
     url: payload.url,
     title: payload.title,
     folderPath: payload.folderPath,
-    tags: payload.tags,
-    createdAt: payload.createdAt ?? now,
+    tags: payload.tags?.length ? payload.tags : (existing?.tags?.length ? existing.tags : undefined),
+    createdAt: payload.createdAt ?? existing?.createdAt ?? now,
     lastVisitAt: payload.lastVisitAt,
     visitCount: payload.visitCount ?? 0,
     vectorHash: hash,

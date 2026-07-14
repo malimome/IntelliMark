@@ -38,6 +38,10 @@ vi.mock('../../../src/indexer/handlers.js', () => ({
   getSharedLex: vi.fn(),
 }));
 
+vi.mock('../../../src/storage/lex.js', () => ({
+  saveLex: vi.fn().mockResolvedValue(undefined),
+}));
+
 // ---------------------------------------------------------------------------
 // Lazy imports after vi.mock declarations.
 // ---------------------------------------------------------------------------
@@ -47,6 +51,7 @@ const { snippets } = await import('../../../src/storage/snippets.js');
 const { vectors } = await import('../../../src/storage/vectors.js');
 const { embedIndex, getModelId } = await import('../../../src/models/router.js');
 const { getSharedLex } = await import('../../../src/indexer/handlers.js');
+const { saveLex } = await import('../../../src/storage/lex.js');
 
 const mockItems = vi.mocked(items);
 const mockSnippets = vi.mocked(snippets);
@@ -54,6 +59,7 @@ const mockVectors = vi.mocked(vectors);
 const mockEmbedIndex = vi.mocked(embedIndex);
 const mockGetModelId = vi.mocked(getModelId);
 const mockGetSharedLex = vi.mocked(getSharedLex);
+const mockSaveLex = vi.mocked(saveLex);
 
 const FAKE_ITEM = {
   id: 'item-123',
@@ -185,7 +191,8 @@ describe('handleSnippet — happy path', () => {
 
   it('calls lex.addSnippetText with chunk-0 prefix (≤500 chars)', async () => {
     const addSnippetText = vi.fn();
-    mockGetSharedLex.mockReturnValue({ addSnippetText } as unknown as LexIndex);
+    const serialize = vi.fn().mockReturnValue(new Uint8Array(0));
+    mockGetSharedLex.mockReturnValue({ addSnippetText, serialize } as unknown as LexIndex);
     mockEmbedIndex.mockResolvedValue([fakeVec()]);
 
     await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
@@ -252,5 +259,86 @@ describe('handleSnippet — happy path', () => {
     expect(deleteByItemId).toHaveBeenCalledWith(FAKE_ITEM.id);
     // Each call must delete before upserting
     expect(mockSnippets.upsert).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('handleSnippet — vectorHash includes modelId (B3)', () => {
+  const EXTRACTED = {
+    title: 'Test Article',
+    text: 'Some content for hashing.',
+    byline: null,
+    siteName: null,
+    lang: null,
+    excerpt: null,
+  };
+
+  it('different modelId produces different vectorHash for identical text', async () => {
+    // First run with modelId A
+    mockGetModelId.mockReturnValue('model-A');
+    mockEmbedIndex.mockResolvedValue([fakeVec()]);
+    const hashesA: string[] = [];
+    mockVectors.getOrPut.mockImplementation(async (hash: string) => {
+      hashesA.push(hash);
+      return { hash, reused: false };
+    });
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+
+    vi.clearAllMocks();
+    mockItems.getByCanonicalUrl.mockResolvedValue(FAKE_ITEM);
+    mockSnippets.upsert.mockResolvedValue(undefined);
+    mockSnippets.getByHash.mockResolvedValue(undefined);
+    mockSnippets.deleteByItemId.mockResolvedValue(undefined);
+    mockGetSharedLex.mockReturnValue(undefined);
+
+    // Second run with modelId B (same text/url)
+    mockGetModelId.mockReturnValue('model-B');
+    mockEmbedIndex.mockResolvedValue([fakeVec()]);
+    const hashesB: string[] = [];
+    mockVectors.getOrPut.mockImplementation(async (hash: string) => {
+      hashesB.push(hash);
+      return { hash, reused: false };
+    });
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+
+    expect(hashesA.length).toBeGreaterThan(0);
+    expect(hashesB.length).toBeGreaterThan(0);
+    // All per-chunk hashes must differ between model runs
+    for (let i = 0; i < hashesA.length; i++) {
+      expect(hashesA[i]).not.toBe(hashesB[i]);
+    }
+  });
+});
+
+describe('handleSnippet — saveLex persisted after addSnippetText (B4)', () => {
+  const EXTRACTED = {
+    title: 'Persist Test',
+    text: 'Content to persist in lex.',
+    byline: null,
+    siteName: null,
+    lang: null,
+    excerpt: null,
+  };
+
+  it('calls saveLex after lex.addSnippetText on a successful handle', async () => {
+    const addSnippetText = vi.fn();
+    const serialize = vi.fn().mockReturnValue(new Uint8Array([1, 2, 3]));
+    mockGetSharedLex.mockReturnValue({ addSnippetText, serialize } as unknown as LexIndex);
+    mockEmbedIndex.mockResolvedValue([fakeVec()]);
+
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+
+    expect(addSnippetText).toHaveBeenCalledOnce();
+    expect(serialize).toHaveBeenCalledOnce();
+    expect(mockSaveLex).toHaveBeenCalledOnce();
+    expect(mockSaveLex).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+  });
+
+  it('does not call saveLex when no shared lex is set', async () => {
+    mockGetSharedLex.mockReturnValue(undefined);
+    mockEmbedIndex.mockResolvedValue([fakeVec()]);
+
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+
+    expect(mockSaveLex).not.toHaveBeenCalled();
   });
 });

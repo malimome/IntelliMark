@@ -9,10 +9,23 @@ import { runBulkPassIfNeeded } from '../indexer/bulk-pass.js';
 import { startIndexerLoop } from '../indexer/worker-loop.js';
 import { registerDebugHandlers } from './debug-rpc.js';
 import { setWorkerFactory } from '../models/local.js';
+import { loadLex } from '../storage/lex.js';
+import { createLex } from '../query/lex.js';
+import { loadDot } from '../query/dot-wasm.js';
+import { initEngine, search } from '../query/engine.js';
+import { setSharedLex } from '../indexer/handlers.js';
+import { installOmnibox } from './omnibox.js';
+import { installStartupWarm } from './warm.js';
+import * as migration from './migration.js';
+import * as actions from './actions.js';
 
 let started = false;
+let readyResolve!: () => void;
 
-function bootstrap(): void {
+/** Resolves when bootstrap() has fully completed (engine initialised, RPCs registered). */
+export const ready: Promise<void> = new Promise<void>((res) => { readyResolve = res; });
+
+async function bootstrap(): Promise<void> {
   if (started) return;
   started = true;
 
@@ -25,10 +38,40 @@ function bootstrap(): void {
   installTabsListeners();
   void installAlarms();
 
+  // Load persisted lex; create fresh if none stored yet.
+  const bytes = await loadLex();
+  const lex = createLex();
+  if (bytes) lex.deserialize(bytes);
+
+  // Load dot-product function (WASM SIMD or JS fallback).
+  const dot = await loadDot();
+
+  // Wire query engine singletons.
+  initEngine({ lex, dot });
+
+  // Share the lex instance with the indexer so writes keep it in sync.
+  setSharedLex(lex);
+
+  // Register Phase-2 RPC handlers.
+  registerHandler('search', async (raw) => search(raw as string));
+  registerHandler('smart-open', async (id) => actions.smartOpen(id as string));
+  registerHandler('open-in-background', async (ids) => actions.openInBackground(ids as string[]));
+  registerHandler('top-domains', async (n) => actions.topDomains(n as number));
+  registerHandler('top-folders', async (n) => actions.topFolders(n as number));
+  registerHandler('migrate-rebuild', async () => migration.runMigration());
+  registerHandler('dismiss-banner', async () => migration.dismissBanner());
+
+  installOmnibox();
+  installStartupWarm();
+
+  // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
+  void migration.checkMigration();
+
   setWorkerFactory(() => new Worker(new URL('../models/worker.js', import.meta.url), { type: 'module' }) as unknown as import('../models/protocol.js').WorkerLike);
   startIndexerLoop();
 
   log.info('background bootstrapped');
+  readyResolve();
 }
 
 browser.runtime.onInstalled.addListener(() => {
@@ -40,4 +83,5 @@ browser.runtime.onStartup?.addListener?.(() => {
   void runBulkPassIfNeeded();
 });
 
-bootstrap();
+void bootstrap();
+

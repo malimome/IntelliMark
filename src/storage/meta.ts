@@ -4,6 +4,7 @@ export const META_KEYS = {
   SCHEMA_VERSION: 'schemaVersion',
   INSTALL_ID: 'installId',
   LAST_BULK_PASS_AT: 'lastBulkPassAt',
+  MIGRATION_PENDING: 'migrationPending',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {
@@ -29,4 +30,14 @@ async function set<T>(key: string, value: T): Promise<void> {
   });
 }
 
-export const meta = { get, set };
+async function del(key: string): Promise<void> {
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export const meta = { get, set, delete: del };

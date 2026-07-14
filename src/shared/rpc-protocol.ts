@@ -6,3 +6,18 @@ export function isRpcRequest(x: unknown): x is RpcRequest {
     && typeof (x as RpcRequest).method === 'string'
     && Array.isArray((x as RpcRequest).args);
 }
+
+/**
+ * Typed method registry — used by the popup client (Task 9) for compile-time
+ * safety. Existing debug handlers stay untyped for now.
+ */
+export interface RpcMethodMap {
+  ping: { args: []; result: string };
+  search: { args: [raw: string]; result: import('../query/engine.js').SearchResponse };
+  'smart-open': { args: [id: string]; result: { action: 'switched' | 'navigated'; tabId: number } };
+  'open-in-background': { args: [ids: string[]]; result: { opened: number } };
+  'top-domains': { args: [n: number]; result: string[] };
+  'top-folders': { args: [n: number]; result: string[] };
+  'migrate-rebuild': { args: []; result: { enqueued: number } };
+  'dismiss-banner': { args: []; result: void };
+}

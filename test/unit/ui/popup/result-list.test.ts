@@ -25,6 +25,9 @@ function makeStore(initial: Partial<PopupState> = {}): { store: Store; notify: (
     query: '',
     loading: false,
     results: [],
+    highlight: 0,
+    selected: new Set(),
+    overlay: false,
     ...initial,
   };
   const store: Store = {
@@ -35,6 +38,11 @@ function makeStore(initial: Partial<PopupState> = {}): { store: Store; notify: (
     },
     setQuery: vi.fn(),
     dismissBanner: vi.fn(),
+    setHighlight: vi.fn((i: number) => { state.highlight = i; }),
+    toggleSelect: vi.fn(),
+    clearSelection: vi.fn(),
+    getSelectedOrHighlighted: vi.fn(() => []),
+    setOverlay: vi.fn(),
   };
   return {
     store,

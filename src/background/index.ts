@@ -69,6 +69,7 @@ async function bootstrap(): Promise<void> {
     registerHandler('banner-state', async () =>
       (await migration.getBannerState()) ? 'migrate' : undefined,
     );
+    registerHandler('force-navigate', async (id) => actions.forceNavigate(id as string));
 
     installOmnibox();
     installStartupWarm();

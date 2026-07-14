@@ -42,3 +42,18 @@ body { font: 13px system-ui, sans-serif; margin: 0; min-width: 320px; }
 #results .why { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: #aaa; font-size: 0.85rem; padding: 2px 4px; opacity: 0; transition: opacity .15s; }
 #results .result:hover .why,
 #results .dominant:hover .why { opacity: 1; }
+
+/* Keyboard navigation */
+#results .is-highlight { background: #e8f0fe; outline: 2px solid #1a73e8; outline-offset: -2px; }
+#results .dominant.is-highlight { background: #d2e3fc; }
+#results .is-selected { border-left: 3px solid #1a73e8; padding-left: 9px; }
+
+/* Cheat-sheet overlay */
+#overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 100; }
+#overlay[hidden] { display: none; }
+#overlay .overlay-card { background: #fff; border-radius: 8px; padding: 16px 20px; min-width: 240px; box-shadow: 0 4px 24px rgba(0,0,0,.18); }
+#overlay .overlay-card h3 { margin: 0 0 10px; font-size: 0.9rem; color: #333; }
+#overlay .overlay-card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+#overlay .overlay-card dt { font-family: monospace; font-size: 0.82rem; color: #1a73e8; white-space: nowrap; }
+#overlay .overlay-card dd { margin: 0; font-size: 0.82rem; color: #444; }
+#overlay .overlay-card #overlay-close { display: block; margin-top: 12px; font-size: 0.8rem; cursor: pointer; }

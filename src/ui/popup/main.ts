@@ -2,6 +2,7 @@ import { rpc as rpcRaw } from '../shared/rpc.js';
 import { createStore } from './state.js';
 import { SearchBox } from './search-box.js';
 import { mountResultList } from './result-list.js';
+import { installKeyboard } from './keyboard.js';
 import type { RpcClient } from './state.js';
 
 const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
@@ -11,10 +12,12 @@ function boot(): void {
   const searchEl = document.getElementById('search')!;
   const resultsEl = document.getElementById('results')!;
   const errorEl = document.getElementById('error')!;
+  const overlayEl = document.getElementById('overlay')!;
 
   const store = createStore(rpc);
   new SearchBox(store, searchEl);
   mountResultList(resultsEl, store);
+  installKeyboard(document.body, store, rpc);
 
   function render(): void {
     const s = store.state();
@@ -41,6 +44,13 @@ function boot(): void {
       errorEl.removeAttribute('hidden');
     } else {
       errorEl.hidden = true;
+    }
+
+    // Overlay
+    if (s.overlay) {
+      overlayEl.removeAttribute('hidden');
+    } else {
+      overlayEl.hidden = true;
     }
   }
 

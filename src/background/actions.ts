@@ -92,3 +92,25 @@ export async function topFolders(n: number): Promise<string[]> {
     .slice(0, n)
     .map(([f]) => f);
 }
+
+export async function forceNavigate(id: string): Promise<{ tabId: number }> {
+  const item = await items.getById(id);
+  if (!item) throw new Error(`item not found: ${id}`);
+
+  let current: browser.Tabs.Tab | undefined;
+  try {
+    [current] = await browser.tabs.query({ active: true, currentWindow: true });
+  } catch (err) {
+    throw new Error(`forceNavigate: tabs.query failed — ${String(err)}`, { cause: err });
+  }
+
+  if (!current?.id) throw new Error('forceNavigate: no active tab found');
+
+  try {
+    await browser.tabs.update(current.id, { url: item.url });
+  } catch (err) {
+    throw new Error(`forceNavigate: tabs.update failed — ${String(err)}`, { cause: err });
+  }
+
+  return { tabId: current.id };
+}

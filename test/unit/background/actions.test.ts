@@ -16,7 +16,7 @@ vi.mock('../../../src/platform/index.js', () => ({
 }));
 
 import { browser } from '../../../src/platform/index.js';
-import { smartOpen, openInBackground, topDomains, topFolders } from '../../../src/background/actions.js';
+import { smartOpen, openInBackground, topDomains, topFolders, forceNavigate } from '../../../src/background/actions.js';
 
 describe('actions', () => {
   beforeEach(() => {
@@ -111,5 +111,27 @@ describe('actions', () => {
       await items.upsert({ id: 'nf1', source: 'history', url: 'https://x.com/', title: 'X', createdAt: 1, visitCount: 0 });
       expect(await topFolders(5)).toEqual([]);
     });
+  });
+});
+
+describe('forceNavigate', () => {
+  beforeEach(() => {
+    vi.mocked(browser.tabs.query).mockReset();
+    vi.mocked(browser.tabs.update).mockReset();
+  });
+
+  it('navigates the active tab to the item url', async () => {
+    await items.upsert({ id: 'fn1', source: 'bookmark', url: 'https://force.com/', title: 'Force', createdAt: 1, visitCount: 0 });
+    vi.mocked(browser.tabs.query).mockResolvedValue([{ id: 7, windowId: 1, url: 'https://current.com/' }] as browser.Tabs.Tab[]);
+    vi.mocked(browser.tabs.update).mockResolvedValue({} as browser.Tabs.Tab);
+
+    const result = await forceNavigate('fn1');
+
+    expect(result).toEqual({ tabId: 7 });
+    expect(browser.tabs.update).toHaveBeenCalledWith(7, { url: 'https://force.com/' });
+  });
+
+  it('throws when item is not found', async () => {
+    await expect(forceNavigate('missing')).rejects.toThrow('item not found: missing');
   });
 });

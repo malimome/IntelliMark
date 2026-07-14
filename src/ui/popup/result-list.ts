@@ -98,6 +98,14 @@ export function mountResultList(root: HTMLElement, store: Store): MountedResultL
     }
 
     root.innerHTML = html;
+
+    // Apply highlight and selection classes.
+    const highlighted = root.querySelector<HTMLElement>(`[data-result-index="${s.highlight}"]`);
+    if (highlighted) highlighted.classList.add('is-highlight');
+    for (const id of s.selected) {
+      const el = root.querySelector<HTMLElement>(`[data-result-id="${CSS.escape(id)}"]`);
+      if (el) el.classList.add('is-selected');
+    }
   }
 
   const unsub = store.subscribe(render);

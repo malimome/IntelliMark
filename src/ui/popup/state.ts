@@ -8,6 +8,9 @@ export type PopupState = {
   trace?: QueryTrace;
   error?: string;
   banner?: 'migrate';
+  highlight: number;
+  selected: Set<string>;
+  overlay: boolean;
 };
 
 export type RpcClient = <M extends keyof import('../../shared/rpc-protocol.js').RpcMethodMap>(
@@ -20,6 +23,11 @@ export type Store = {
   subscribe(fn: () => void): () => void;
   setQuery(q: string): void;
   dismissBanner(): Promise<void>;
+  setHighlight(i: number): void;
+  toggleSelect(id: string): void;
+  clearSelection(): void;
+  getSelectedOrHighlighted(): string[];
+  setOverlay(v: boolean): void;
 };
 
 export function createStore(
@@ -32,11 +40,20 @@ export function createStore(
     query: '',
     loading: false,
     results: [],
+    highlight: 0,
+    selected: new Set<string>(),
+    overlay: false,
   };
 
   const subscribers = new Set<() => void>();
 
   function notify(): void {
+    // Clamp highlight whenever state is notified.
+    if (_state.results.length > 0) {
+      _state.highlight = Math.min(_state.highlight, _state.results.length - 1);
+    } else {
+      _state.highlight = 0;
+    }
     for (const fn of subscribers) fn();
   }
 
@@ -110,6 +127,37 @@ export function createStore(
     notify();
   }
 
+  function setHighlight(i: number): void {
+    const max = _state.results.length - 1;
+    _state.highlight = _state.results.length === 0 ? 0 : Math.max(0, Math.min(i, max));
+    notify();
+  }
+
+  function toggleSelect(id: string): void {
+    if (_state.selected.has(id)) {
+      _state.selected.delete(id);
+    } else {
+      _state.selected.add(id);
+    }
+    notify();
+  }
+
+  function clearSelection(): void {
+    _state.selected.clear();
+    notify();
+  }
+
+  function getSelectedOrHighlighted(): string[] {
+    if (_state.selected.size > 0) return Array.from(_state.selected);
+    const id = _state.results[_state.highlight]?.id;
+    return id ? [id] : [];
+  }
+
+  function setOverlay(v: boolean): void {
+    _state.overlay = v;
+    notify();
+  }
+
   // Fire-and-forget banner check on construction.
   void rpc('banner-state')
     .then((result) => {
@@ -130,5 +178,10 @@ export function createStore(
     },
     setQuery,
     dismissBanner,
+    setHighlight,
+    toggleSelect,
+    clearSelection,
+    getSelectedOrHighlighted,
+    setOverlay,
   };
 }

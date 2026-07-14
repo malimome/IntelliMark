@@ -21,4 +21,5 @@ export interface RpcMethodMap {
   'migrate-rebuild': { args: []; result: { enqueued: number } };
   'dismiss-banner': { args: []; result: void };
   'banner-state': { args: []; result: 'migrate' | undefined };
+  'force-navigate': { args: [id: string]; result: { tabId: number } };
 }

@@ -10,6 +10,9 @@ function makeStore(initial?: Partial<PopupState>): Store & { _state: PopupState;
     query: '',
     loading: false,
     results: [],
+    highlight: 0,
+    selected: new Set<string>(),
+    overlay: false,
     ...initial,
   };
   const _subs = new Set<() => void>();
@@ -27,6 +30,11 @@ function makeStore(initial?: Partial<PopupState>): Store & { _state: PopupState;
       for (const fn of _subs) fn();
     }),
     dismissBanner: vi.fn(async () => {}),
+    setHighlight: vi.fn((i: number) => { _state.highlight = i; }),
+    toggleSelect: vi.fn(),
+    clearSelection: vi.fn(),
+    getSelectedOrHighlighted: vi.fn(() => []),
+    setOverlay: vi.fn(),
   };
 }
 

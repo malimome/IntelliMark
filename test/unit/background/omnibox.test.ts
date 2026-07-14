@@ -102,4 +102,41 @@ describe('installOmnibox', () => {
     // Use vi.waitFor so fake-timers don't block the assertion.
     await vi.waitFor(() => expect(smartOpen).toHaveBeenCalledWith('item-abc'));
   });
+
+  it('discards stale in-flight results when a newer search supersedes them', async () => {
+    // Two manual deferreds — we control when each search resolves.
+    let resolveFirst!: (v: { results: unknown[]; trace: unknown }) => void;
+    let resolveSecond!: (v: { results: unknown[]; trace: unknown }) => void;
+    const firstResult = { results: [{ id: 'r1', title: 'Stale', url: 'https://stale.com', score: 1, source: 'bookmark', canonicalUrl: 'https://stale.com', matchedFactors: [] }], trace: {} };
+    const secondResult = { results: [{ id: 'r2', title: 'Fresh', url: 'https://fresh.com', score: 1, source: 'bookmark', canonicalUrl: 'https://fresh.com', matchedFactors: [] }], trace: {} };
+    const firstPromise = new Promise<typeof firstResult>((res) => { resolveFirst = res as typeof resolveFirst; });
+    const secondPromise = new Promise<typeof secondResult>((res) => { resolveSecond = res as typeof resolveSecond; });
+
+    vi.mocked(search)
+      .mockReturnValueOnce(firstPromise as never)
+      .mockReturnValueOnce(secondPromise as never);
+
+    installOmnibox();
+    const suggest = vi.fn();
+    const listener = vi.mocked(browser.omnibox!.onInputChanged.addListener).mock.calls[0][0] as InputChangedFn;
+
+    // First keystroke — debounce fires, search('j') in flight.
+    listener('j', suggest);
+    vi.advanceTimersByTime(QUERY_DEBOUNCE_MS + 1);
+
+    // Second keystroke before first resolves — debounce fires, search('js') in flight.
+    listener('js', suggest);
+    vi.advanceTimersByTime(QUERY_DEBOUNCE_MS + 1);
+
+    // Second (newer) resolves first.
+    resolveSecond(secondResult);
+    // First (stale) resolves after.
+    resolveFirst(firstResult);
+
+    await vi.runAllTimersAsync();
+
+    // Only the second (fresh) result should reach suggest.
+    expect(suggest).toHaveBeenCalledTimes(1);
+    expect(suggest).toHaveBeenCalledWith([{ content: 'r2', description: 'Fresh — https://fresh.com' }]);
+  });
 });

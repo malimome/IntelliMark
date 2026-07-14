@@ -11,22 +11,24 @@ export function installOmnibox(): void {
   }
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let latest = 0;
 
   browser.omnibox.onInputChanged.addListener((text, suggest) => {
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      void search(text, { limit: 6 })
-        .then((resp) => {
-          suggest(
-            resp.results.map((r) => ({
-              content: r.id,
-              description: `${r.title} — ${r.url}`,
-            })),
-          );
-        })
-        .catch((err: unknown) =>
-          log.error('[omnibox] search failed', { err: String(err) }),
+    debounceTimer = setTimeout(async () => {
+      const token = ++latest;
+      try {
+        const resp = await search(text, { limit: 6 });
+        if (token !== latest) return; // stale — a newer keystroke superseded us
+        suggest(
+          resp.results.map((r) => ({
+            content: r.id,
+            description: `${r.title} — ${r.url}`,
+          })),
         );
+      } catch (err: unknown) {
+        log.error('[omnibox] search failed', { err: String(err) });
+      }
     }, QUERY_DEBOUNCE_MS);
   });
 

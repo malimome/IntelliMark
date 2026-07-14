@@ -41,6 +41,22 @@ describe('migration', () => {
       const flag = await meta.get<boolean>(META_KEYS.MIGRATION_PENDING);
       expect(flag).toBe(true);
     });
+
+    it('returns false and does not set flag when bookmarks_index is an empty array', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({ bookmarks_index: [] });
+      const result = await checkMigration();
+      expect(result).toBe(false);
+      const flag = await meta.get<boolean>(META_KEYS.MIGRATION_PENDING);
+      expect(flag).toBeUndefined();
+    });
+
+    it('returns false and does not set flag when bookmarks_index is an empty object', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({ bookmarks_index: {} });
+      const result = await checkMigration();
+      expect(result).toBe(false);
+      const flag = await meta.get<boolean>(META_KEYS.MIGRATION_PENDING);
+      expect(flag).toBeUndefined();
+    });
   });
 
   describe('runMigration', () => {

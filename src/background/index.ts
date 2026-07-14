@@ -21,57 +21,67 @@ import * as actions from './actions.js';
 
 let started = false;
 let readyResolve!: () => void;
+let readyReject!: (err: unknown) => void;
 
-/** Resolves when bootstrap() has fully completed (engine initialised, RPCs registered). */
-export const ready: Promise<void> = new Promise<void>((res) => { readyResolve = res; });
+/** Resolves when bootstrap() has fully completed (engine initialised, RPCs registered).
+ *  Rejects if bootstrap encounters an unrecoverable error. */
+export const ready: Promise<void> = new Promise<void>((res, rej) => {
+  readyResolve = res;
+  readyReject = rej;
+});
 
 async function bootstrap(): Promise<void> {
   if (started) return;
   started = true;
 
-  registerHandler('ping', async () => 'pong');
-  registerDebugHandlers(registerHandler);
-  startRpcServer();
+  try {
+    registerHandler('ping', async () => 'pong');
+    registerDebugHandlers(registerHandler);
+    startRpcServer();
 
-  installBookmarksListeners();
-  installHistoryListeners();
-  installTabsListeners();
-  void installAlarms();
+    installBookmarksListeners();
+    installHistoryListeners();
+    installTabsListeners();
+    void installAlarms();
 
-  // Load persisted lex; create fresh if none stored yet.
-  const bytes = await loadLex();
-  const lex = createLex();
-  if (bytes) lex.deserialize(bytes);
+    // Load persisted lex; create fresh if none stored yet.
+    const bytes = await loadLex();
+    const lex = createLex();
+    if (bytes) lex.deserialize(bytes);
 
-  // Load dot-product function (WASM SIMD or JS fallback).
-  const dot = await loadDot();
+    // Load dot-product function (WASM SIMD or JS fallback).
+    const dot = await loadDot();
 
-  // Wire query engine singletons.
-  initEngine({ lex, dot });
+    // Wire query engine singletons.
+    initEngine({ lex, dot });
 
-  // Share the lex instance with the indexer so writes keep it in sync.
-  setSharedLex(lex);
+    // Share the lex instance with the indexer so writes keep it in sync.
+    setSharedLex(lex);
 
-  // Register Phase-2 RPC handlers.
-  registerHandler('search', async (raw) => search(raw as string));
-  registerHandler('smart-open', async (id) => actions.smartOpen(id as string));
-  registerHandler('open-in-background', async (ids) => actions.openInBackground(ids as string[]));
-  registerHandler('top-domains', async (n) => actions.topDomains(n as number));
-  registerHandler('top-folders', async (n) => actions.topFolders(n as number));
-  registerHandler('migrate-rebuild', async () => migration.runMigration());
-  registerHandler('dismiss-banner', async () => migration.dismissBanner());
+    // Register Phase-2 RPC handlers.
+    registerHandler('search', async (raw) => search(raw as string));
+    registerHandler('smart-open', async (id) => actions.smartOpen(id as string));
+    registerHandler('open-in-background', async (ids) => actions.openInBackground(ids as string[]));
+    registerHandler('top-domains', async (n) => actions.topDomains(n as number));
+    registerHandler('top-folders', async (n) => actions.topFolders(n as number));
+    registerHandler('migrate-rebuild', async () => migration.runMigration());
+    registerHandler('dismiss-banner', async () => migration.dismissBanner());
 
-  installOmnibox();
-  installStartupWarm();
+    installOmnibox();
+    installStartupWarm();
 
-  // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
-  void migration.checkMigration();
+    // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
+    void migration.checkMigration();
 
-  setWorkerFactory(() => new Worker(new URL('../models/worker.js', import.meta.url), { type: 'module' }) as unknown as import('../models/protocol.js').WorkerLike);
-  startIndexerLoop();
+    setWorkerFactory(() => new Worker(new URL('../models/worker.js', import.meta.url), { type: 'module' }) as unknown as import('../models/protocol.js').WorkerLike);
+    startIndexerLoop();
 
-  log.info('background bootstrapped');
-  readyResolve();
+    log.info('background bootstrapped');
+    readyResolve();
+  } catch (err) {
+    log.error('[background] bootstrap failed', { err: String(err) });
+    readyReject(err);
+  }
 }
 
 browser.runtime.onInstalled.addListener(() => {
@@ -83,5 +93,5 @@ browser.runtime.onStartup?.addListener?.(() => {
   void runBulkPassIfNeeded();
 });
 
-void bootstrap();
+void bootstrap().catch((err) => log.error('[background] bootstrap unexpected error', { err: String(err) }));
 

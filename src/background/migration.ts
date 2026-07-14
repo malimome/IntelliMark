@@ -3,6 +3,13 @@ import { meta, META_KEYS } from '../storage/meta.js';
 import { jobs } from '../storage/jobs.js';
 import { log } from '../shared/log.js';
 
+/** Count the number of ids in a legacy blob (array length or object key count). */
+export function countLegacyIds(blob: unknown): number {
+  if (Array.isArray(blob)) return blob.length;
+  if (blob && typeof blob === 'object') return Object.keys(blob as Record<string, unknown>).length;
+  return 0;
+}
+
 /** Read legacy blob from storage.local and set the migration-pending flag. */
 export async function checkMigration(): Promise<boolean> {
   let result: Record<string, unknown>;
@@ -14,7 +21,7 @@ export async function checkMigration(): Promise<boolean> {
   }
 
   const blob = result['bookmarks_index'];
-  if (!blob) return false;
+  if (!blob || countLegacyIds(blob) === 0) return false;
 
   await meta.set(META_KEYS.MIGRATION_PENDING, true);
   log.info('[migration] legacy bookmarks_index detected — migration pending');

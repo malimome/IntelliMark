@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "IntelliMark",
-  "version": "2.0.0",
+  "version": "2.2.0",
+  "version_name": "2.2.0-beta.1",
   "description": "Intelligent search across bookmarks, open tabs, and history.",
   "browser_specific_settings": {
     "gecko": { "id": "intellimark@malimome.dev", "strict_min_version": "115.0" }
@@ -14,11 +15,17 @@
       "128": "assets/icons/im128.png"
     }
   },
+  "options_ui": {
+    "page": "ui/options/index.html",
+    "open_in_tab": false,
+    "browser_style": false
+  },
   "background": {
     "scripts": ["background/index.js"],
     "type": "module"
   },
   "permissions": ["bookmarks", "tabs", "history", "storage", "alarms", "scripting"],
+  "optional_permissions": ["<all_urls>"],
   "omnibox": { "keyword": "bts" },
   "commands": {
     "_execute_action": {
@@ -28,9 +35,19 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["query/assets/dot-simd.wasm"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "icons": {
     "16": "assets/icons/im16.png",
     "48": "assets/icons/im48.png",
     "128": "assets/icons/im128.png"
+  },
+  "sidebar_action": {
+    "default_title": "IntelliMark",
+    "default_panel": "sidepanel/index.html"
   }
 }

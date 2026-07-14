@@ -55,4 +55,42 @@ describe('bookmarks producer', () => {
     const bm = pending.find((p) => p.type === 'index-bookmark');
     expect((bm?.payload as { id: string }).id).toBe('bookmark-bm99');
   });
+
+  it('onChanged enqueued payload carries prior autotag\'d tags (B1)', async () => {
+    // Pre-populate a bookmark item with autotag'd tags.
+    await items.upsert({
+      id: 'bookmark-bm-tagged',
+      source: 'bookmark',
+      url: 'https://example.com/tagged',
+      title: 'Tagged Page',
+      tags: ['dev', 'ts'],
+      createdAt: 5000,
+      visitCount: 1,
+    });
+
+    const changed: Array<(id: string) => Promise<void> | void> = [];
+    const b = {
+      bookmarks: {
+        onCreated: { addListener: vi.fn() },
+        onChanged: { addListener: (f: (id: string) => void) => changed.push(f) },
+        onRemoved: { addListener: vi.fn() },
+        onMoved: { addListener: vi.fn() },
+        get: vi.fn(async (id: string) => {
+          if (id === 'bm-tagged') return [{ id: 'bm-tagged', url: 'https://example.com/tagged', title: 'Tagged Page (Edited)' }];
+          return [];
+        }),
+      },
+      storage: { local: { get: vi.fn() } },
+    };
+
+    // SOURCE_ENABLED_BOOKMARK defaults to undefined (not false), so check passes
+    installBookmarksListeners(b as unknown as Parameters<typeof installBookmarksListeners>[0]);
+    await Promise.all(changed.map((f) => f('bm-tagged')));
+
+    const pending = await jobs.pending();
+    const bm = pending.find((p) => p.type === 'index-bookmark');
+    expect(bm).toBeDefined();
+    const payload = bm!.payload as { tags?: string[] };
+    expect(payload.tags).toEqual(['dev', 'ts']);
+  });
 });

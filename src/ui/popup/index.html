@@ -6,12 +6,32 @@
   </head>
   <body>
     <main id="app">
-      <p id="status">Loading…</p>
-      <section id="debug">
-        <p id="counts">…</p>
-        <ul id="titles"></ul>
-      </section>
+      <div id="banner"></div>
+      <div id="toolbar">
+        <button id="pin-tab" title="Open in tab">📌</button>
+      </div>
+      <div id="chips"></div>
+      <div id="search"></div>
+      <div id="autocomplete" hidden></div>
+      <div id="results"></div>
+      <div id="why-popover-root"></div>
+      <div id="error" hidden></div>
     </main>
+    <div id="overlay" hidden>
+      <div class="overlay-card">
+        <h3>Keyboard shortcuts</h3>
+        <dl>
+          <dt>↑ / ↓</dt><dd>Move highlight</dd>
+          <dt>Enter</dt><dd>Open (switch to tab if open)</dd>
+          <dt>Ctrl/Cmd + Enter</dt><dd>Open selected/highlighted in background</dd>
+          <dt>Shift + Enter</dt><dd>Navigate current tab</dd>
+          <dt>Space</dt><dd>Toggle selection</dd>
+          <dt>Esc</dt><dd>Close overlay / why panel / clear selection / clear query</dd>
+          <dt>?</dt><dd>Toggle this cheat sheet</dd>
+        </dl>
+        <button id="overlay-close">Close</button>
+      </div>
+    </div>
     <script type="module" src="main.js"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jobs } from '../../../src/storage/jobs.js';
+import { jobs, MAX_ATTEMPTS } from '../../../src/storage/jobs.js';
 
 describe('jobs queue', () => {
   it('enqueues then claims exactly once', async () => {
@@ -40,6 +40,38 @@ describe('jobs queue', () => {
     await jobs.enqueue({ type: 'index-bookmark', payload: {} });
     const j = await jobs.claimNext('A');
     await jobs.complete(j!.id);
+    expect(await jobs.pending()).toEqual([]);
+  });
+
+  it(`dead-letters job after ${MAX_ATTEMPTS} consecutive failures`, async () => {
+    await jobs.enqueue({ type: 'index-bookmark', payload: {} });
+    for (let i = 0; i < MAX_ATTEMPTS; i++) {
+      // Use a far-future now so previously failed+backoff jobs are still claimable
+      const j = await jobs.claimNext('W', Date.now() + 60_000 * i);
+      expect(j).toBeDefined();
+      await jobs.fail(j!.id, `error-${i + 1}`, 0);
+    }
+    // Job should now be failed and not returned by claimNext
+    const next = await jobs.claimNext('W', Date.now() + 60_000 * MAX_ATTEMPTS);
+    expect(next).toBeUndefined();
+    const allJobs = await jobs.pending();
+    const deadJob = allJobs.find((j) => j.status === 'failed');
+    expect(deadJob).toBeDefined();
+    expect(deadJob?.lastError).toBe(`error-${MAX_ATTEMPTS}`);
+  });
+
+  it('job that fails 4 times then succeeds ends as done', async () => {
+    await jobs.enqueue({ type: 'index-bookmark', payload: {} });
+    for (let i = 0; i < MAX_ATTEMPTS - 1; i++) {
+      const j = await jobs.claimNext('W', Date.now() + 60_000 * i);
+      expect(j).toBeDefined();
+      await jobs.fail(j!.id, `transient-${i}`, 0);
+    }
+    // 5th claim — complete successfully
+    const j = await jobs.claimNext('W', Date.now() + 60_000 * (MAX_ATTEMPTS - 1));
+    expect(j).toBeDefined();
+    await jobs.complete(j!.id);
+    // No jobs remaining (complete deletes the row)
     expect(await jobs.pending()).toEqual([]);
   });
 });

@@ -7,8 +7,13 @@ async function getPipeline() {
   if (!pipePromise) {
     if (CONFIG.MODEL_ID === 'unset') throw new Error('MODEL_ID is unset — build define missing');
     pipePromise = (async () => {
-      const mod = await import('@xenova/transformers');
-      return await mod.pipeline('feature-extraction', CONFIG.MODEL_ID, { quantized: true });
+      try {
+        const mod = await import('@xenova/transformers');
+        return await mod.pipeline('feature-extraction', CONFIG.MODEL_ID, { quantized: true });
+      } catch (e) {
+        pipePromise = null;
+        throw e;
+      }
     })() as unknown as Promise<(texts: string[]) => Promise<{ data: Float32Array; dims: number[] }>>;
   }
   return pipePromise!;

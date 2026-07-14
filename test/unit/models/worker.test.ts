@@ -38,4 +38,32 @@ describe('models/worker', () => {
     expect(resp.ok).toBe(false);
     if (!resp.ok) expect(resp.error).toMatch(/boom/);
   });
+
+  it('clears pipePromise after a transient failure so the next call retries', async () => {
+    // Use a stateful mock: first pipeline() call throws, second succeeds.
+    let attempt = 0;
+    const succeedingPipe = vi.fn(async (texts: string[]) => ({
+      data: new Float32Array(texts.length * 384).fill(0.2),
+      dims: [texts.length, 384],
+    }));
+    vi.doMock('@xenova/transformers', () => ({
+      pipeline: vi.fn(async () => {
+        attempt++;
+        if (attempt === 1) throw new Error('offline');
+        return succeedingPipe;
+      }),
+    }));
+    vi.resetModules();
+    const mod = await import('../../../src/models/worker.js');
+
+    // First call: dynamic-import succeeds but pipeline() throws → pipePromise must be cleared.
+    const resp1: EmbedResponse = await mod.handleEmbed({ id: 10, texts: ['a'] });
+    expect(resp1.ok).toBe(false);
+    if (!resp1.ok) expect(resp1.error).toMatch(/offline/);
+
+    // Second call: pipePromise was cleared by the fix; pipeline() now succeeds.
+    const resp2: EmbedResponse = await mod.handleEmbed({ id: 11, texts: ['b'] });
+    expect(resp2.ok).toBe(true);
+    expect(attempt).toBe(2); // pipeline was called twice, confirming a fresh attempt
+  });
 });

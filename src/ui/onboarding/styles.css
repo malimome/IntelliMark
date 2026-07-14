@@ -1,0 +1,133 @@
+* { box-sizing: border-box; }
+
+body {
+  font: 15px/1.5 system-ui, sans-serif;
+  margin: 0;
+  background: #f7f8fc;
+  color: #111;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 48px 16px;
+}
+
+#progress-dots {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 32px;
+}
+
+#progress-dots .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ccc;
+  transition: background 0.2s;
+}
+
+#progress-dots .dot.active {
+  background: #1a73e8;
+}
+
+#step-root {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.10);
+  padding: 36px 40px;
+  max-width: 520px;
+  width: 100%;
+}
+
+#step-root h1 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin: 0 0 16px;
+}
+
+#step-root p {
+  margin: 0 0 20px;
+  color: #333;
+}
+
+#step-root ul {
+  margin: 0 0 20px;
+  padding-left: 20px;
+}
+
+#step-root li {
+  margin-bottom: 4px;
+}
+
+.step-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+button.primary {
+  background: #1a73e8;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 9px 22px;
+  font: 600 14px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+button.primary:hover { background: #1558c0; }
+button.primary:disabled { background: #93b8f0; cursor: default; }
+
+button.secondary {
+  background: transparent;
+  color: #555;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 9px 18px;
+  font: 14px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+button.secondary:hover { background: #f0f0f0; }
+
+.shortcut-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.shortcut-btn {
+  background: #f1f3f4;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  padding: 10px 18px;
+  font: 14px monospace;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.shortcut-btn:hover { border-color: #1a73e8; }
+.shortcut-btn.selected { border-color: #1a73e8; background: #e8f0fe; }
+.shortcut-btn.none-btn { font-family: system-ui, sans-serif; font-style: italic; color: #777; }
+
+.progress-status {
+  font-size: 0.85rem;
+  color: #555;
+  margin-top: 12px;
+  min-height: 1.4em;
+}
+
+.note {
+  font-size: 0.82rem;
+  color: #777;
+  margin-top: 8px;
+}
+
+code {
+  font-family: monospace;
+  background: #f1f3f4;
+  padding: 1px 5px;
+  border-radius: 3px;
+}

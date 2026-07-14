@@ -30,4 +30,13 @@ describe('openDb', () => {
     );
     db.close();
   });
+
+  it('schema v2: snippets store has by-itemId and by-canonicalUrl indices', async () => {
+    expect(SCHEMA_VERSION).toBe(2);
+    const db = await openDb();
+    const tx = db.transaction('snippets', 'readonly');
+    const store = tx.objectStore('snippets');
+    expect([...store.indexNames].sort()).toEqual(['by-canonicalUrl', 'by-itemId']);
+    db.close();
+  });
 });

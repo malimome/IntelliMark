@@ -1,2 +1,4 @@
-// shared vitest setup — currently empty.
+import './setup-idb.js';
+
+// shared vitest setup.
 export {};

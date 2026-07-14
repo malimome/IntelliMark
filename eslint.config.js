@@ -25,12 +25,16 @@ export default tseslint.config(
   },
   {
     files: ['src/**/*.{ts,tsx,js}'],
-    ignores: ['src/platform/**'],
+    ignores: ['src/platform/**', 'src/indexer/content-script/**'],
     rules: restrictedForNonPlatform
   },
   {
     files: ['src/platform/**/*.{ts,tsx,js}'],
     rules: { /* platform is the boundary — restricted imports allowed here */ }
+  },
+  {
+    files: ['src/indexer/content-script/**/*.{ts,tsx,js}'],
+    rules: { /* content-scripts bundle polyfill directly — restricted imports allowed here */ }
   },
   { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'background.js', 'embedding.js', 'queue.js', 'utils.js', 'ui/**', 'docs/**'] }
 );

@@ -1,10 +1,6 @@
-import type { Browser } from '../../platform/index.js';
+import browser from 'webextension-polyfill';
 import { extractArticle } from '../extract.js';
 import type { Extracted } from '../extract.js';
-
-// In a content-script context `browser` is a true global (MV3 Chrome / Firefox).
-// This declaration gives TypeScript the correct type without a runtime import.
-declare const browser: Browser;
 
 type SnippetPayload = { url: string; extracted: Extracted | null; error?: string };
 

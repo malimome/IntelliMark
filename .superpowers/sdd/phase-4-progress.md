@@ -83,3 +83,15 @@ Added `src/ui/popup/refine-pill.ts` — a small `mountRefinePill(root, onApply)`
 1. `document.activeElement === searchBox.input` check (silent-apply guard) is evaluated at the moment the `refine-ready` message arrives, not when the search was fired — if focus shifts to another browser window and returns before the message arrives, the order may be applied silently even though the user was briefly away. Mitigation could be a blur/focus counter, but current spec does not require it.
 2. The two `resultsEl.addEventListener('click', ...)` handlers (cursor tracking + why delegation) both fire on any click in the results area; `e.stopPropagation()` in the why handler prevents keyboard.ts's `onClick` from seeing the event, but does not prevent the cursor tracker (same element). Any click — including `.why` — sets `cursorMovedSinceSearch = true`, which is conservative but consistent with the intent.
 3. `reorderResults` resets highlight to 0 unconditionally. If the user had a non-zero highlight position before clicking the pill, it reverts to the top result. This is intentional (top of new order is the most relevant) but may surprise users expecting the previously-highlighted item to stay focused.
+
+## T9
+
+**Commit:** (pending)
+
+**Summary:**
+Created `src/query/tab-dedup.ts` with `detectClusters()` — union-find over pairwise cosine similarities (dot products of unit-normalised FP16 vectors) for up to 200 open tabs (default threshold 0.9). The module lazily loads the WASM/JS dot function on first call via `loadDot()` and caches it. Returns clusters sorted by size desc then avgSimilarity desc; singletons discarded. `ClusterMember` carries tabId/itemId/title/url for direct popup use. `closeTabs(tabIds)` wraps `browser.tabs.remove`. Created `src/background/tab-dedup-handlers.ts` with `tabDedupDetect` (queries open tabs → resolves each to an item + representative vector via item.vectorHash or snippet-chunk fallback → runs detectClusters) and `tabDedupClose`. Added `'tab-dedup-detect'` and `'tab-dedup-close'` to `RpcMethodMap` and registered both handlers via `registerTabDedupHandlers` in bootstrap. 14 new tests (9 unit in tab-dedup.test.ts, 5 integration in tab-dedup-handlers.test.ts). All checks pass: tests 723 ✓, lint ✓, typecheck ✓ (autotag errors are pre-existing T8 work), build ✓, size ✓ (background 70.0 KB gz, well under 100 KB budget).
+
+**Concerns:**
+1. `detectClusters` is O(n²) in both time and space (n×n similarity matrix). At n=200 this is 40,000 dot products; fine for service-worker use, but may be noticeable on very-low-end devices if called repeatedly.
+2. Vector resolution falls back to the first snippet chunk, which may represent only the opening paragraph rather than the full page — two tabs with identical titles but different bodies might not cluster correctly if the item-level vector is missing.
+3. `closeTabs` trusts that the caller has confirmed with the user (documented in JSDoc) but there is no runtime guard; a bug in the popup (T10) that skips the confirmation dialog would silently close tabs.

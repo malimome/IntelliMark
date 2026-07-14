@@ -28,6 +28,7 @@ import * as rebuild from './rebuild.js';
 import { meta, META_KEYS } from '../storage/meta.js';
 import { snippets } from '../storage/snippets.js';
 import { registerSidebarHandlers } from './sidebar-handlers.js';
+import { registerTabDedupHandlers } from './tab-dedup-handlers.js';
 import * as profileIo from './profile-io.js';
 import { getRemoteConfig, setRemoteConfig } from '../storage/remote-config.js';
 import { getRemoteApiKey, setRemoteApiKey, clearRemoteApiKey, hasRemoteApiKey } from '../storage/settings-secret.js';
@@ -173,6 +174,12 @@ async function bootstrap(): Promise<void> {
       );
     });
 
+    // T8: autotag manual trigger RPC
+    registerHandler('autotag-run-once', async (itemId) => {
+      const { handlers } = await import('../indexer/handlers.js');
+      return handlers['autotag']({ itemId }) as Promise<{ tags: string[] }>;
+    });
+
     // Snippet RPCs (T6/T8)
     // snippet-set-enabled and snippet-set-opportunistic are registered by installOpportunisticSnippet() below.
     registerHandler('snippet-get-status', async () => {
@@ -200,6 +207,9 @@ async function bootstrap(): Promise<void> {
     registerHandler('sidebar-get-enabled', async () => {
       return (await meta.get<boolean>(META_KEYS.SIDEBAR_ENABLED)) ?? false;
     });
+
+    // P4-T9: semantic tab dedup RPCs
+    registerTabDedupHandlers(registerHandler);
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();

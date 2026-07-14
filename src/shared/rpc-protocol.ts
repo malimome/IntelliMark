@@ -61,6 +61,9 @@ export interface RpcMethodMap {
   // T12: sidebar enable/disable (handlers registered in T12)
   'sidebar-set-enabled': { args: [enabled: boolean]; result: void };
   'sidebar-get-enabled': { args: []; result: boolean };
+  // P4-T9: semantic tab dedup
+  'tab-dedup-detect': { args: []; result: import('../query/tab-dedup.js').Cluster[] };
+  'tab-dedup-close': { args: [tabIds: number[]]; result: { closed: number } };
   // T9: detailed storage + rebuild RPCs
   'storage-usage-detailed': { args: []; result: {
     totalBytes: number;
@@ -86,4 +89,6 @@ export interface RpcMethodMap {
   'remote-test-connection': { args: []; result: { ok: boolean; latencyMs: number; error?: string } };
   'feature-flag-get': { args: [name: import('../shared/config.js').FeatureName]; result: boolean };
   'feature-flag-set': { args: [name: import('../shared/config.js').FeatureName, enabled: boolean]; result: void };
+  // T8: autotag manual trigger
+  'autotag-run-once': { args: [itemId: string]; result: { tags: string[] } };
 }

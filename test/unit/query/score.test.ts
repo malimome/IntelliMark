@@ -259,4 +259,47 @@ describe('scoreCandidates', () => {
 
     expect(results.map(r => r.item.id)).toEqual(['order-c', 'order-a', 'order-b']);
   });
+
+  // 9. Halflife override: 7-day halflife produces steeper decay than 30-day
+  it('7-day halflife produces steeper decay than 30-day halflife for the same item age', async () => {
+   const now = Date.now();
+   // Item visited 14 days ago (2x a 7-day halflife, 0.47x a 30-day halflife)
+   const twoWeeksAgo = now - (14 * 86_400_000);
+   const item = await items.upsert(makeItem({
+     id: 'halflife-decay',
+     source: 'history',
+     lastVisitAt: twoWeeksAgo,
+   }));
+
+   // Score with 7-day halflife (short decay)
+   const results7day = await scoreCandidates({
+     candidates: [item],
+     queryVec: new Float32Array(4),
+     queryTextLower: '',
+     lexHits: new Map(),
+     dot,
+     now,
+     halflifeMs: 7 * 86_400_000,  // 7-day halflife
+   });
+
+   // Score with 30-day halflife (long decay)
+   const results30day = await scoreCandidates({
+     candidates: [item],
+     queryVec: new Float32Array(4),
+     queryTextLower: '',
+     lexHits: new Map(),
+     dot,
+     now,
+     halflifeMs: 30 * 86_400_000,  // 30-day halflife
+   });
+
+   // 7-day halflife should produce lower recency score (steeper decay)
+   const recency7day = results7day[0].factors.recency;
+   const recency30day = results30day[0].factors.recency;
+    
+   expect(recency7day).toBeLessThan(recency30day);
+   // Verify approximate values: 2x halflife should be ~0.25, and 0.47x should be ~0.72
+   expect(recency7day).toBeCloseTo(0.25, 2);
+   expect(recency30day).toBeCloseTo(0.72, 2);
+  });
 });

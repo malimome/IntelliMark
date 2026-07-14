@@ -5,14 +5,15 @@ import type { StepDeps } from '../../../../src/ui/onboarding/steps/types.js';
 
 const mockCommands = {
   getAll: vi.fn(async () => [{ name: '_execute_action', shortcut: '' }]),
-  update: vi.fn(async () => {}),
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  update: vi.fn(async (_args: { name: string; shortcut: string }) => {}),
 };
 
 vi.mock('../../../../src/platform/index.js', () => ({
   browser: {
     commands: {
       getAll: () => mockCommands.getAll(),
-      update: (args: unknown) => mockCommands.update(args),
+      update: (args: unknown) => mockCommands.update(args as { name: string; shortcut: string }),
     },
   },
 }));

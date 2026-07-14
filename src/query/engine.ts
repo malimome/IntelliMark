@@ -83,10 +83,14 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
 
   // Resolve per-search settings (optional override from stored meta)
   let scoreFloor: number = SEARCH_SETTINGS_DEFAULT.scoreFloor;
+  let halflifeDays: number | undefined;
   if (getSearchSettings) {
     try {
       const s = await getSearchSettings();
-      if (s) scoreFloor = s.scoreFloor;
+      if (s) {
+        scoreFloor = s.scoreFloor;
+        halflifeDays = s.halflifeDays;
+      }
     } catch {
       // ignore — fall back to default
     }
@@ -147,6 +151,7 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     lexHits,
     dot,
     now,
+    halflifeMs: halflifeDays ? halflifeDays * 86_400_000 : undefined,
   });
 
   // 12. Abort check (contract: every await boundary)

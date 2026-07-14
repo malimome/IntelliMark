@@ -24,8 +24,12 @@ export async function scoreCandidates(args: {
   dot: DotFn;
   now: number;
   boostedDomains?: Set<string>;
+  halflifeMs?: number;
 }): Promise<ScoredResult[]> {
-  const { candidates, queryVec, queryTextLower, lexHits, dot, now, boostedDomains } = args;
+  const { candidates, queryVec, queryTextLower, lexHits, dot, now, boostedDomains, halflifeMs } = args;
+
+  // Use provided halflifeMs, or fall back to CONFIG constant
+  const halflifeMsToUse = halflifeMs ?? HALFLIFE_MS;
 
   // Load all vectors in parallel
   const vectorRows = await Promise.all(
@@ -58,7 +62,7 @@ export async function scoreCandidates(args: {
 
     // recency
     const timestamp = item.lastVisitAt ?? item.createdAt;
-    const recency = Math.min(1, Math.max(0, Math.pow(0.5, (now - timestamp) / HALFLIFE_MS)));
+    const recency = Math.min(1, Math.max(0, Math.pow(0.5, (now - timestamp) / halflifeMsToUse)));
 
     // domain_boost
     const domain_boost = boostedDomains?.has(item.domain) ? 1 : 0;

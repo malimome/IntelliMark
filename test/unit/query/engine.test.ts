@@ -245,4 +245,47 @@ describe('engine', () => {
     expect(top.factors.lex).toBeGreaterThan(0);
     expect(top.factors.recency).toBeGreaterThan(0);
   });
+
+  // ── 9. halflife override is threaded through ────────────────────────────────
+  it('halflife override from getSettings is threaded through scorer', async () => {
+    const lex = createLex();
+    const now = Date.now();
+    // Item visited 14 days ago
+    const twoWeeksAgo = now - (14 * 86_400_000);
+    const item = await items.upsert(makeItem({
+      id: 'halflife-override',
+      source: 'history',
+      title: 'Test Item',
+      lastVisitAt: twoWeeksAgo,
+    }));
+
+    lex.add({ id: item.id, title: item.title, url: item.url });
+
+    // Mock getSettings to return a 7-day halflife (custom setting)
+    const mockGetSettings = vi.fn(async () => ({
+      scoreFloor: 0,
+      halflifeDays: 7,  // 7-day halflife
+    }));
+
+    initEngine({ lex, dot: realDot, getSettings: mockGetSettings });
+
+    const { results: resultsWithShortHalflife } = await search('test');
+
+    // Reset and search with default 30-day halflife
+    __test__.reset();
+    initEngine({ lex, dot: realDot });
+
+    const { results: resultsWithDefaultHalflife } = await search('test');
+
+    // The same item should have lower recency score with shorter halflife (steeper decay)
+    const itemShort = resultsWithShortHalflife.find(r => r.id === 'halflife-override');
+    const itemDefault = resultsWithDefaultHalflife.find(r => r.id === 'halflife-override');
+
+    if (itemShort && itemDefault) {
+      // 7-day halflife should produce lower recency factor
+      expect(itemShort.factors.recency).toBeLessThan(itemDefault.factors.recency);
+      // And thus lower total score
+      expect(itemShort.score).toBeLessThan(itemDefault.score);
+    }
+  });
 });

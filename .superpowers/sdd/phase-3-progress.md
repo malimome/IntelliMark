@@ -167,3 +167,40 @@ Created `src/background/profile-io.ts` with `ProfileDump` interface, `encodeB64`
 1. `loadProfile` inserts each item/vector/snippet/meta row in a separate IndexedDB transaction (O(n) transactions). For large profiles (10 K+ items) this could be slow. A single bulk transaction per store would be 10-100× faster at scale.
 2. The JSON export can reach 5-100 MB for large profiles (per spec). Passing it through the RPC as a `{ json: string }` payload means the full string crosses the browser extension message bus twice (background → popup → file download). For very large profiles, a stream or blob URL approach from the background would be more memory-efficient.
 3. The `clearForImport` on replace-mode clears meta (which wipes SNIPPET_ENABLED, CRAWL_PROGRESS, etc.) but the imported dump may not contain those keys if the source had different settings. Users should be warned that import replaces ALL preferences, not just content items.
+
+## T13
+
+**Commit:** e1f2ab7 feat(storage): schema v2 with snippet by-itemId + by-canonicalUrl indices (P3-T13)
+
+Bumped `SCHEMA_VERSION` from 1 to 2. Added `upgradeToV2(db, tx)` called from `onupgradeneeded` when `oldVersion < 2`; creates `by-itemId` (on `itemId`) and `by-canonicalUrl` (on `canonicalUrl`) indices on the `snippets` object store, guarded by `indexNames.contains` checks. Replaced the O(n) cursor scan in `getByItemId` with an index `.get()` call; replaced the O(n) full-store cursor in `deleteByItemId` with an `index('by-itemId').openCursor(IDBKeyRange.only(itemId))` cursor. Added `getByCanonicalUrl(url)` using `index('by-canonicalUrl').get(url)` and exposed it on the `snippets` namespace. Removed both "deferred to T13" TODO comments. Added db.test.ts case asserting `SCHEMA_VERSION === 2` and that the snippets store has exactly `['by-canonicalUrl', 'by-itemId']` indices. Added snippets.test.ts cases for multi-upsert correctness via index and `getByCanonicalUrl` round-trip.
+
+**Verification:** ✓ pnpm test (573 tests, 75 files), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (background 61.3 KB gz < 100 KB; options 10.1 KB gz < 60 KB)
+
+**Concerns:**
+1. `getByItemId` uses a non-unique index and returns the first match only. If a bug elsewhere allows duplicate `itemId` rows, silent data loss (extra rows unread) could occur. A `getAll` via index and a uniqueness assertion in the upsert path would be safer.
+2. The v1→v2 `upgradeToV2` fetches the object store from the versionchange transaction; if any v1 code path calls `openDb` concurrently during the upgrade (e.g., a service-worker event firing mid-upgrade), it will be blocked until `onupgradeneeded` completes — this is correct IDB behaviour, but worth noting for the test environment.
+3. `getByCanonicalUrl` is not yet wired into any caller (T7/T10 still use their own lookups). Until callers are migrated, the index provides schema-level correctness but no runtime benefit outside the new function.
+
+## T14
+
+**Task:** Extend eval harness for snippet-sensitive queries (20 new items + golden queries + smoke assertion).
+
+**What changed:**
+- `test/eval/seed.ts`: Added `SnippetSeedDef` type and 20 snippet-only items (`snip-1`–`snip-20`). Each has a generic title/URL; relevance depends entirely on snippet text (500–900 chars per item covering 20 diverse topics). Seeding stores a snippet row in IDB via `snippets.upsert()`, embeds snippet text with `pseudoEmbed()` for both item-level and chunk-level vectors, and calls `lex.addSnippetText(id, chunkText)` so the lex index covers snippet content.
+- `test/eval/golden.json`: 20 new entries (queries contain terms appearing only in snippet text, not title/URL). Total: 50 golden queries.
+- `test/eval/baseline.json`: Added `snippetOnlyRecallAt5: 1.0`; overall `recallAt5` remains `1.0`.
+- `test/eval/self-test.test.ts`: Second `it()` block asserts snippet-only recall@5 ≥ 0.70, failing the suite on snippet regression.
+
+**Before/After eval metrics:**
+| Metric | Before | After |
+|---|---|---|
+| Total golden queries | 30 | 50 |
+| Overall recall@5 | 1.0000 | 1.0000 |
+| Snippet-only recall@5 | n/a | 1.0000 |
+
+**Tests:** 574 pass (was 570 — 4 new test assertions in self-test).
+
+**Concerns:**
+1. The snippet-only items use `pseudoEmbed(snippetText)` as the item's vector, which works perfectly for the deterministic eval. In production, the item vector comes from the title (via the indexer) and snippet chunks have their own vectors searched separately. The eval does not exercise the chunk-vector lookup path — only lex+item-vector recall is tested.
+2. The single missed query (`"tls handshake certificate verify"` for `snip-4`) was caused by MiniSearch tokenizing `CertificateVerify` as one token, making `verify` unmatchable under AND semantics. Fixed by splitting it into `"Certificate Verify"` in the snippet. This reveals a real fragility: compound camelCase technical terms in snippets may escape lex search unless the snippet author inserts spaces or the indexer does camelCase splitting.
+3. Running `runEval()` twice per test run (once per `it()`) doubles seeding cost. For the current 50-item corpus this is fast (~100ms each), but as the corpus grows the two-pass approach should be refactored to share a single `runEval()` call across assertions in the suite.

@@ -15,6 +15,44 @@ vi.mock('../../../src/models/router.js', () => ({
 // Import the mocked module so tests can control the mock
 import { embedQuery as mockEmbedQuery } from '../../../src/models/router.js';
 
+// ─── Rerank / platform mocks (fire-and-forget path) ──────────────────────────
+
+const {
+  mockGetFeatureFlag,
+  mockGetRemoteConfig,
+  mockGetRemoteApiKey,
+  mockRerankTop20,
+  mockSendMessage,
+} = vi.hoisted(() => ({
+  mockGetFeatureFlag: vi.fn().mockResolvedValue(false),
+  mockGetRemoteConfig: vi.fn().mockResolvedValue(null),
+  mockGetRemoteApiKey: vi.fn().mockResolvedValue(null),
+  mockRerankTop20: vi.fn().mockResolvedValue({ refineToken: '', orderedIds: [] }),
+  mockSendMessage: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../../src/shared/features.js', () => ({
+  getFeatureFlag: mockGetFeatureFlag,
+}));
+vi.mock('../../../src/storage/remote-config.js', () => ({
+  getRemoteConfig: mockGetRemoteConfig,
+}));
+vi.mock('../../../src/storage/settings-secret.js', () => ({
+  getRemoteApiKey: mockGetRemoteApiKey,
+}));
+vi.mock('../../../src/query/rerank.js', () => ({
+  rerankTop20: mockRerankTop20,
+}));
+vi.mock('../../../src/platform/index.js', () => ({
+  browser: { runtime: { sendMessage: mockSendMessage } },
+}));
+vi.mock('../../../src/storage/snippets.js', () => ({
+  snippets: { getByItemId: vi.fn().mockResolvedValue(undefined) },
+}));
+vi.mock('../../../src/shared/log.js', () => ({
+  log: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
+
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
 let _seq = 0;
@@ -91,6 +129,12 @@ describe('engine', () => {
     __test__.reset();
     vi.mocked(mockEmbedQuery).mockResolvedValue(new Float32Array(4).fill(0.5));
     _seq = 0;
+    // Reset fire-and-forget mocks to safe defaults (flag off → no broadcast).
+    mockGetFeatureFlag.mockResolvedValue(false);
+    mockGetRemoteConfig.mockResolvedValue(null);
+    mockGetRemoteApiKey.mockResolvedValue(null);
+    mockRerankTop20.mockResolvedValue({ refineToken: '', orderedIds: [] });
+    mockSendMessage.mockResolvedValue(undefined);
   });
 
   // ── 1. not initialised ────────────────────────────────────────────────────
@@ -287,5 +331,89 @@ describe('engine', () => {
       // And thus lower total score
       expect(itemShort.score).toBeLessThan(itemDefault.score);
     }
+  });
+
+  // ── 10. search() response includes a refineToken ────────────────────────────
+  it('search() response includes a refineToken string', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    const response = await search('typescript');
+
+    expect(typeof response.refineToken).toBe('string');
+    expect(response.refineToken!.length).toBeGreaterThan(0);
+  });
+
+  // ── 11–13. refine-ready broadcast ───────────────────────────────────────────
+  describe('refine-ready broadcast', () => {
+    const CFG = { provider: 'openai' as const, baseUrl: 'http://x', embedModel: 'm', chatModel: 'm' };
+    const ORDERED = ['ts-1', 'js-1', 'py-1'];
+
+    beforeEach(() => {
+      mockSendMessage.mockClear();
+      mockRerankTop20.mockClear();
+    });
+
+    // ── 11. flag off → no broadcast ───────────────────────────────────────────
+    it('does not broadcast when RERANK flag is off', async () => {
+      mockGetFeatureFlag.mockResolvedValue(false);
+      const { lex } = await seedFive();
+      initEngine({ lex, dot: realDot });
+
+      // 'javascript' matches both js-1 and ts-1 (both have 'JavaScript' in title).
+      await search('javascript');
+      // Allow the fire-and-forget microtasks to drain.
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(mockSendMessage).not.toHaveBeenCalled();
+    });
+
+    // ── 12. flag on + remote configured + results ≥ 2 → broadcast fires ──────
+    it('broadcasts refine-ready with matching refineToken when flag is on and remote is configured', async () => {
+      mockGetFeatureFlag.mockResolvedValue(true);
+      mockGetRemoteConfig.mockResolvedValue(CFG);
+      mockGetRemoteApiKey.mockResolvedValue('sk-test');
+      mockRerankTop20.mockImplementation(async (input) => ({
+        refineToken: input.refineToken,
+        orderedIds: ORDERED,
+      }));
+
+      const { lex } = await seedFive();
+      initEngine({ lex, dot: realDot });
+
+      // 'javascript' matches both js-1 and ts-1 (≥2 results), so the broadcast fires.
+      const response = await search('javascript');
+      // Drain fire-and-forget (dynamic imports + async mock calls) with a few ticks.
+      await new Promise(r => setTimeout(r, 20));
+
+      expect(mockSendMessage).toHaveBeenCalledTimes(1);
+      const [msg] = mockSendMessage.mock.calls[0] as [{ type: string; refineToken: string; orderedIds: string[] }];
+      expect(msg.type).toBe('refine-ready');
+      expect(msg.refineToken).toBe(response.refineToken);
+      expect(msg.orderedIds).toEqual(ORDERED);
+    });
+
+    // ── 13. broadcast never mutates the returned results ──────────────────────
+    it('broadcast does not mutate the returned results array', async () => {
+      mockGetFeatureFlag.mockResolvedValue(true);
+      mockGetRemoteConfig.mockResolvedValue(CFG);
+      mockGetRemoteApiKey.mockResolvedValue('sk-test');
+      mockRerankTop20.mockImplementation(async (input: { refineToken: string; candidates: Array<{ id: string }> }) => ({
+        refineToken: input.refineToken,
+        orderedIds: [...input.candidates.map(c => c.id)].reverse(),
+      }));
+
+      const { lex } = await seedFive();
+      initEngine({ lex, dot: realDot });
+
+      // 'javascript' → ≥2 results → fire-and-forget runs.
+      const { results } = await search('javascript');
+      const snapshotBefore = results.map(r => r.id);
+
+      await new Promise(r => setTimeout(r, 20));
+
+      // Verify the original array was not mutated.
+      expect(results.map(r => r.id)).toEqual(snapshotBefore);
+    });
   });
 });

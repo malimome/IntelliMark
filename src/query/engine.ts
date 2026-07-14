@@ -32,7 +32,7 @@ export type QueryTrace = {
   ms: number;
 };
 
-export type SearchResponse = { results: RankedResult[]; trace: QueryTrace };
+export type SearchResponse = { results: RankedResult[]; trace: QueryTrace; refineToken?: string };
 
 // ─── Module-scope singletons ──────────────────────────────────────────────────
 
@@ -187,7 +187,68 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     factors: r.factors,
   }));
 
-  // 18. Build trace + return
+  // 18. Generate refineToken (stable across the lifetime of this response).
+  const refineToken = crypto.randomUUID();
+
+  // 19. Fire-and-forget rerank — does NOT mutate `results` in place.
+  //     Broadcasts { type: 'refine-ready', refineToken, orderedIds } when RERANK is
+  //     enabled, remote is configured, and there are enough results to re-order.
+  void (async () => {
+    try {
+      if (results.length < 2) return;
+
+      const [{ getFeatureFlag }, { getRemoteConfig }, { getRemoteApiKey }] = await Promise.all([
+        import('../shared/features.js'),
+        import('../storage/remote-config.js'),
+        import('../storage/settings-secret.js'),
+      ]);
+
+      if (!await getFeatureFlag('RERANK')) return;
+      const cfg = await getRemoteConfig();
+      if (!cfg) return;
+      const apiKey = await getRemoteApiKey(cfg.provider);
+      if (!apiKey) return;
+
+      // Build candidate text from the already-resolved RankedResult fields.
+      const top20 = results.slice(0, 20);
+      let snippetsGetByItemId: ((id: string) => Promise<{ chunks: { text: string }[] } | undefined>) | undefined;
+      try {
+        const mod = await import('../storage/snippets.js');
+        snippetsGetByItemId = (id: string) => mod.snippets.getByItemId(id);
+      } catch { /* snippets are optional */ }
+
+      const candidates = await Promise.all(
+        top20.map(async r => {
+          let snippet = '';
+          if (snippetsGetByItemId) {
+            try {
+              const row = await snippetsGetByItemId(r.id);
+              snippet = row?.chunks[0]?.text?.slice(0, 300) ?? '';
+            } catch { /* skip */ }
+          }
+          return { id: r.id, text: `${r.title} ${r.url}${snippet ? ' ' + snippet : ''}` };
+        }),
+      );
+
+      const { rerankTop20 } = await import('./rerank.js');
+      const { orderedIds } = await rerankTop20({ refineToken, query: raw, candidates });
+
+      /**
+       * Broadcasts the re-ranked order to all extension contexts.
+       * Shape: { type: 'refine-ready', refineToken: string, orderedIds: string[] }
+       * Consumed by the popup's refine-ready listener (Task 7).
+       */
+      const { browser } = await import('../platform/index.js');
+      await browser.runtime.sendMessage({ type: 'refine-ready', refineToken, orderedIds });
+    } catch (err) {
+      try {
+        const { log } = await import('../shared/log.js');
+        log.warn('rerank fire-and-forget error', { err });
+      } catch { /* noop */ }
+    }
+  })();
+
+  // 20. Build trace + return
   return {
     results,
     trace: {
@@ -197,6 +258,7 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
       kept: sliced.length,
       ms: elapsedMs(startedAt),
     },
+    refineToken,
   };
 }
 

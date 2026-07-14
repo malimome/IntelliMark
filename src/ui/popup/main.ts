@@ -1,15 +1,8 @@
 import { rpc as rpcRaw } from '../shared/rpc.js';
 import { createStore } from './state.js';
 import { SearchBox } from './search-box.js';
+import { mountResultList } from './result-list.js';
 import type { RpcClient } from './state.js';
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
 
@@ -21,6 +14,7 @@ function boot(): void {
 
   const store = createStore(rpc);
   new SearchBox(store, searchEl);
+  mountResultList(resultsEl, store);
 
   function render(): void {
     const s = store.state();
@@ -47,19 +41,6 @@ function boot(): void {
       errorEl.removeAttribute('hidden');
     } else {
       errorEl.hidden = true;
-    }
-
-    // Results / loading / hint
-    if (s.query.trim() === '') {
-      resultsEl.innerHTML =
-        '<p class="hint">Type to search — @tabs, site:, in:, before:, after:</p>';
-    } else if (s.loading) {
-      resultsEl.innerHTML = '<div class="spinner" aria-label="Loading…"></div>';
-    } else {
-      resultsEl.innerHTML =
-        '<ul>' +
-        s.results.map((r) => `<li>${escapeHtml(r.title)}</li>`).join('') +
-        '</ul>';
     }
   }
 

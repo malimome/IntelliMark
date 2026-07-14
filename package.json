@@ -10,6 +10,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:eval": "vitest run test/eval/self-test.test.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "build:chromium": "node build/esbuild.config.mjs chromium",

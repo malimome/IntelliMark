@@ -21,7 +21,19 @@ pnpm check:size       # enforces bundle-size budgets
 - **Chromium:** `chrome://extensions` → Developer mode → Load unpacked → select `dist/chromium/`.
 - **Firefox:** `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → select any file in `dist/firefox/`.
 
-Clicking the toolbar icon should open a popup showing `pong`. That's the current skeleton.
+## Using the extension
+
+Three ways to open IntelliMark:
+
+1. **Toolbar icon** — click the IntelliMark icon in the browser toolbar. If it isn't visible, click the puzzle-piece **Extensions** menu (Chromium) or the extensions button (Firefox) and pin it.
+2. **Keyboard shortcut** — press **`Alt+Shift+K`** (default on Windows, Linux, and macOS). Rebind it any time:
+   - Chromium: `chrome://extensions/shortcuts`
+   - Firefox: `about:addons` → gear icon → **Manage Extension Shortcuts**
+3. **Omnibox / address bar** — type **`bts`** in the URL bar, press <kbd>Tab</kbd> or <kbd>Space</kbd>, then type your query.
+
+Once open, type to search across bookmarks, open tabs, and recent history. <kbd>↑</kbd>/<kbd>↓</kbd> to navigate, <kbd>Enter</kbd> to open, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> to open in a new tab. Filter operators: `tag:foo`, `site:example.com`, `in:work`, `-negation`, `"quoted phrase"`.
+
+Optional features (all default off, opt-in per feature) live under **Options → Intelligence**: remote-model re-rank, auto-tag bookmarks, duplicate-tab detection. Configure a remote provider (OpenAI-compatible / Azure / Ollama) under **Options → Model**.
 
 ## Architecture
 

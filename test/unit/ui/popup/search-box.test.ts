@@ -66,18 +66,6 @@ describe('SearchBox', () => {
     expect(store.setQuery).toHaveBeenCalledWith('hello');
   });
 
-  it('Escape clears the input and calls setQuery("")', () => {
-    const store = makeStore({ query: 'something' });
-    new SearchBox(store, container);
-    const input = container.querySelector('input') as HTMLInputElement;
-
-    input.value = 'something';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-    expect(input.value).toBe('');
-    expect(store.setQuery).toHaveBeenCalledWith('');
-  });
-
   it('input value stays in sync when store.state().query changes externally', () => {
     const store = makeStore();
     new SearchBox(store, container);

@@ -233,4 +233,26 @@ describe('installKeyboard', () => {
     await Promise.resolve();
     expect(calls.length).toBe(0);
   });
+
+  // 13. Esc with focus on input still runs the priority chain correctly
+  it('13. Esc with focus on input (overlay open) closes overlay only', async () => {
+    const input = document.createElement('input');
+    root.appendChild(input);
+
+    // Seed: overlay open + selection + query
+    store._state.overlay = true;
+    store._state.selected.add('b');
+    store._state.query = 'hello';
+
+    // Focus on input and dispatch Esc
+    input.focus();
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(escEvent, 'target', { value: input, configurable: true });
+    input.dispatchEvent(escEvent);
+
+    // Priority chain: overlay closes, selection and query are NOT cleared
+    expect(store._state.overlay).toBe(false);
+    expect(store._state.selected.size).toBe(1);
+    expect(store._state.query).toBe('hello');
+  });
 });

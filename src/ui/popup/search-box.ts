@@ -19,13 +19,6 @@ export class SearchBox {
       store.setQuery(this.input.value);
     });
 
-    this.input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        this.input.value = '';
-        store.setQuery('');
-      }
-    });
-
     // Keep input value in sync with external state changes.
     this.unsub = store.subscribe(() => {
       const q = store.state().query;

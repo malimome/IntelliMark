@@ -65,6 +65,29 @@ export async function buildFor(browserId) {
     external: ['node:fs/promises']
   });
 
+  // Content-script bundle — separate IIFE so it can be injected via executeScript.
+  // @mozilla/readability is intentionally bundled here (not external); it must NOT
+  // be added to the main ENTRY_POINTS above to avoid inflating those budgets.
+  const isProduction = process.env.NODE_ENV === 'production' || !process.env.NODE_ENV;
+  await build({
+    entryPoints: [{ in: 'src/indexer/content-script/snippet.ts', out: 'content-script/snippet' }],
+    outdir,
+    bundle: true,
+    format: 'iife',
+    target: 'es2022',
+    platform: 'browser',
+    sourcemap: true,
+    define: {
+      __BROWSER__: JSON.stringify(browserId),
+      __BUILD_ID__: JSON.stringify(buildId),
+      __MODEL_ID__: JSON.stringify('Xenova/all-MiniLM-L6-v2'),
+      __E2E__: JSON.stringify(isE2E),
+    },
+    minify: isProduction,
+    minifySyntax: true,
+    logLevel: 'info',
+  });
+
   // Copy static assets
   for (const { src, dst } of STATIC_COPIES) {
     const from = resolve(ROOT, src);

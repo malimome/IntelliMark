@@ -1,6 +1,19 @@
 import type { RpcRequest, RpcResponse } from './types.js';
 export type { RpcRequest, RpcResponse };
 
+/** Message sent from the snippet content-script to the background. */
+export type SnippetExtractedMessage = {
+  type: 'snippet-extracted';
+  payload: {
+    url: string;
+    extracted: import('../indexer/extract.js').Extracted | null;
+    error?: string;
+  };
+};
+
+/** Union of all broadcast (non-RPC) messages from content scripts. */
+export type ContentScriptMessages = SnippetExtractedMessage;
+
 export function isRpcRequest(x: unknown): x is RpcRequest {
   return typeof x === 'object' && x !== null
     && typeof (x as RpcRequest).method === 'string'

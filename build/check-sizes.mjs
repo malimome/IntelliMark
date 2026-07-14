@@ -9,7 +9,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUDGETS_KB = {
   'background/index.js': 100,
   'ui/popup/main.js': 50,
-  'ui/options/main.js': 60
+  'ui/options/main.js': 60,
+  'content-script/snippet.js': 60,
 };
 
 async function gzKB(path) {

@@ -18,3 +18,5 @@ export const EVICT_WEIGHTS = Object.freeze({
   source: { bookmark: 2.0, history: 1.0, tab: 0.5 },
   size: 0.0001,
 });
+
+export const MAX_EMBED_BATCH = 8;

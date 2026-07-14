@@ -26,7 +26,9 @@ async function hashString(input: string): Promise<string> {
 
 async function indexItem(source: Source, payload: IndexPayload): Promise<void> {
   const [vec] = await embedIndex([payload.title]);
-  const norm = Math.hypot(...vec);
+  let sumSq = 0;
+  for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
+  const norm = Math.sqrt(sumSq);
   const hash = await hashString(`${CONFIG.MODEL_ID}:${payload.title}`);
   await vectors.getOrPut(hash, vec, norm, CONFIG.MODEL_ID);
   const now = Date.now();

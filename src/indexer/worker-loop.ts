@@ -16,7 +16,9 @@ export async function runOnce(opts: LoopOptions = {}): Promise<boolean> {
   const job = await jobs.claimNext(holder);
   if (!job) return false;
   const renewer = setInterval(() => {
-    jobs.renewLease(job.id, holder, Date.now(), LEASE_MS).catch(() => {});
+    jobs.renewLease(job.id, holder, Date.now(), LEASE_MS).catch((err) =>
+      log.warn(`lease renewal failed: ${err instanceof Error ? err.message : String(err)}`)
+    );
   }, RENEWAL_MS);
   try {
     const handler = handlers[job.type];
@@ -40,13 +42,16 @@ export function startIndexerLoop(opts: LoopOptions = {}): void {
   running = true;
   stopFlag = false;
   void (async () => {
-    while (!stopFlag) {
-      const worked = await runOnce(opts);
-      if (!worked) await new Promise((r) => setTimeout(r, 1_000));
-      else await new Promise((r) => queueMicrotask(() => r(undefined)));
+    try {
+      while (!stopFlag) {
+        const worked = await runOnce(opts);
+        if (!worked) await new Promise((r) => setTimeout(r, 1_000));
+        else await new Promise((r) => queueMicrotask(() => r(undefined)));
+      }
+    } finally {
+      running = false;
     }
-    running = false;
-  })();
+  })().catch((err) => log.error(`indexer loop crashed: ${err instanceof Error ? err.message : String(err)}`));
 }
 
 export function stopIndexerLoop(): void {

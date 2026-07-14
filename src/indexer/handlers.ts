@@ -6,6 +6,8 @@ import { NotImplementedError } from '../storage/snippets.js';
 import type { Item, Source } from '../shared/item-types.js';
 import type { JobType } from '../shared/job-types.js';
 import { CONFIG } from '../shared/config.js';
+import { type LexIndex } from '../query/lex.js';
+import { saveLex } from '../storage/lex.js';
 
 export type IndexPayload = {
   id: string;
@@ -13,10 +15,23 @@ export type IndexPayload = {
   title: string;
   source?: Source;
   folderPath?: string[];
+  tags?: string[];
   createdAt?: number;
   lastVisitAt?: number;
   visitCount?: number;
 };
+
+// Module-scope lex singleton shared across all handler invocations.
+// Set at boot (Task 8); skipped gracefully until then.
+let sharedLex: LexIndex | undefined;
+
+export function setSharedLex(lex: LexIndex | undefined): void {
+  sharedLex = lex;
+}
+
+export function getSharedLex(): LexIndex | undefined {
+  return sharedLex;
+}
 
 async function hashString(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -38,20 +53,36 @@ async function indexItem(source: Source, payload: IndexPayload): Promise<void> {
     url: payload.url,
     title: payload.title,
     folderPath: payload.folderPath,
+    tags: payload.tags,
     createdAt: payload.createdAt ?? now,
     lastVisitAt: payload.lastVisitAt,
     visitCount: payload.visitCount ?? 0,
     vectorHash: hash,
     byteSize: (payload.title.length + payload.url.length) * 2 + 1024,
   };
-  await items.upsert(row);
+  const item = await items.upsert(row);
+  if (sharedLex) {
+    sharedLex.add({ id: item.id, title: item.title, url: item.url, tags: item.tags });
+    await saveLex(sharedLex.serialize());
+  } else {
+    console.warn('[handlers] shared lex not yet initialised — skipping lex update for', item.id);
+  }
 }
 
 export const handlers: Record<JobType, (payload: unknown) => Promise<void>> = {
   'index-bookmark': (p) => indexItem('bookmark', p as IndexPayload),
   'index-history': (p) => indexItem('history', p as IndexPayload),
   'index-tab': (p) => indexItem('tab', p as IndexPayload),
-  'delete-item': async (p) => { await items.delete((p as { id: string }).id); },
+  'delete-item': async (p) => {
+    const id = (p as { id: string }).id;
+    await items.delete(id);
+    if (sharedLex) {
+      sharedLex.remove(id);
+      await saveLex(sharedLex.serialize());
+    } else {
+      console.warn('[handlers] shared lex not yet initialised — skipping lex remove for', id);
+    }
+  },
   'lru-sweep': async () => { await budget.sweep({}); },
   'snippet-opportunistic': async () => { throw new NotImplementedError('Phase 3+'); },
   'autotag': async () => { throw new NotImplementedError('Phase 3+'); },

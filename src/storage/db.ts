@@ -36,6 +36,6 @@ function createV1Schema(db: IDBDatabase): void {
   jobs.createIndex('by-status', 'status');
   jobs.createIndex('by-nextRunAt', 'nextRunAt');
 
-  db.createObjectStore('lex', { keyPath: 'id' });
+  db.createObjectStore('lex', { keyPath: 'key' });
   db.createObjectStore('meta', { keyPath: 'key' });
 }

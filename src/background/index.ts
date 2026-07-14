@@ -17,6 +17,7 @@ import { getSharedLex, setSharedLex } from '../indexer/handlers.js';
 import { installOmnibox } from './omnibox.js';
 import { installStartupWarm } from './warm.js';
 import { installOpportunisticSnippet } from '../indexer/producers/opportunistic-snippet.js';
+import { installBulkCrawl } from '../indexer/producers/bulk-crawl.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
@@ -123,6 +124,7 @@ async function bootstrap(): Promise<void> {
     installOmnibox();
     installStartupWarm();
     installOpportunisticSnippet();
+    installBulkCrawl();
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();

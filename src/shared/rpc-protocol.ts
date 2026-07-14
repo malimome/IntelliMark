@@ -49,4 +49,9 @@ export interface RpcMethodMap {
   // T5: snippet capture RPCs (handlers registered in T6/T8)
   'snippet-set-enabled': { args: [enabled: boolean]; result: void };
   'snippet-get-status': { args: []; result: { enabled: boolean; opportunistic: boolean; total: number; unfetchable: number } };
+  // T7: bulk crawl RPCs (handlers registered via installBulkCrawl)
+  'crawl-start': { args: []; result: { total: number } };
+  'crawl-pause': { args: []; result: void };
+  'crawl-cancel': { args: []; result: void };
+  'crawl-progress': { args: []; result: import('../indexer/producers/bulk-crawl.js').CrawlProgress };
 }

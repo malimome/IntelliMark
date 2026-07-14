@@ -91,3 +91,16 @@ Created `src/indexer/producers/opportunistic-snippet.ts` with `installOpportunis
 1. `snippet-set-enabled` sets both `SNIPPET_ENABLED` and `SNIPPET_OPPORTUNISTIC_ENABLED` to the same value. T8 will add a separate opportunistic sub-toggle; when it does, the RPC handler should be updated so disabling the main toggle only clears `SNIPPET_ENABLED` while preserving the opportunistic preference.
 2. `removeAllUrls()` is called unconditionally when disabling snippet capture. If a future T8 bulk-crawl toggle also uses `<all_urls>`, this would revoke too eagerly. The spec acknowledges this ("T8 will refine").
 3. The opportunistic producer reinstalls a fresh `onMessage` listener on every `installOpportunisticSnippet` call (no singleton guard). This is fine for production (called once at bootstrap) but callers must pair each `install` call with a `_reset` call in tests to avoid listener leaks.
+
+## T7
+
+**Commit:** (pending — see below)
+
+Created `src/indexer/producers/bulk-crawl.ts`: throttled 1-URL/1.5s background crawl loop that fetches indexed items lacking snippets, extracts via dynamic-imported `extractArticle` (keeps Readability out of the background bundle — 58.4 KB gz, well under 100 KB budget), and dispatches to `snippet-handler.handleSnippet`. Per-item exponential backoff (2s/5s/12s ±20% jitter) on 429/5xx/network errors; after 3 failures marks item `unfetchable` via `snippets.upsert`. Persists `CrawlProgress` under `META_KEYS.CRAWL_PROGRESS` and cursor under `META_KEYS.CRAWL_CURSOR` every 10 URLs and on state changes. Broadcasts `{type:'crawl-progress'}` via `runtime.sendMessage` after each URL (errors swallowed). State machine: `idle → running → paused/cancelled → idle`. Resume reuses in-memory queue when state is `paused`; cancelling clears cursor so next start reseeds. Exports `installBulkCrawl()` (registers `crawl-{start,pause,cancel,progress}` RPCs), `crawlStart/Pause/Cancel/Progress`, `_resetCrawlForTest`, `_getLoopPromiseForTest`. Added 4 RPC types to `RpcMethodMap`. Registered `installBulkCrawl()` in `src/background/index.ts` after `installOpportunisticSnippet()`. 11 unit tests covering all specified scenarios.
+
+**Verification:** ✓ pnpm test (454 tests, 67 files), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (background 58.4 KB gz < 100 KB; dynamic import prevents Readability from inflating bundle)
+
+**Concerns:**
+1. `DOMParser` is used inside the service worker background. This is available in Chrome MV3 service workers (since Chrome 121) and Firefox but NOT in Node.js test environments — tests stub it via `global.DOMParser`. If an older Chrome version is targeted, a polyfill would be needed.
+2. The crawl loop is a fire-and-forget `Promise` stored in `_loopPromise`. If the service worker is killed mid-crawl, the loop dies silently; the cursor is persisted after each item so the next `crawlStart()` will resume from the last checkpoint, but any in-flight item is re-attempted from scratch.
+3. `markUnfetchable` uses `modelId: 'unknown'` (same TODO as T5's `getModelId` placeholder). Once `router.getModelId()` is implemented, both call sites should be updated.

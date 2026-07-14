@@ -1,4 +1,4 @@
-import type { EmbedRequest, EmbedResponse, WorkerLike } from './protocol.js';
+import type { EmbedResponse, WorkerLike } from './protocol.js';
 
 export const EMBED_TIMEOUT_MS = 60_000;
 

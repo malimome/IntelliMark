@@ -63,7 +63,6 @@ describe('models/worker', () => {
 
     // Second call: pipePromise was cleared by the fix; pipeline() now succeeds.
     const resp2: EmbedResponse = await mod.handleEmbed({ id: 11, texts: ['b'] });
-    // eslint-disable-next-line no-console
     expect(resp2.ok).toBe(true);
     expect(attempt).toBe(2); // pipeline was called twice, confirming a fresh attempt
   });

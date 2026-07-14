@@ -1,0 +1,12 @@
+{
+  "typescript generics tutorial": ["b", "c", "d", "a", "e"],
+  "getting started with react hooks": ["b", "c", "d", "a", "e"],
+  "async await best practices javascript": ["c", "d", "e", "b", "a"],
+  "graphql vs rest api comparison": ["c", "d", "e", "b", "a"],
+  "center element vertically horizontally css": ["c", "d", "e", "b", "a"],
+  "docker containerize node application": ["d", "c", "e", "b", "a"],
+  "python isolate project dependencies": ["d", "c", "e", "b", "a"],
+  "git rebase vs merge which to use": ["d", "e", "a", "b", "c"],
+  "nodejs event loop performance": ["a", "b", "c", "d", "e"],
+  "sql join tables tutorial": ["a", "b", "c", "d", "e"]
+}

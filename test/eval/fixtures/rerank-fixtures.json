@@ -1,0 +1,122 @@
+[
+  {
+    "query": "typescript generics tutorial",
+    "candidates": [
+      {"id": "a", "title": "Rust Generics Deep Dive", "url": "https://doc.rust-lang.org/book/ch10-01-syntax.html", "snippet": "Generic data types in Rust allow writing code that works over many types."},
+      {"id": "b", "title": "TypeScript Generics — Official Docs", "url": "https://www.typescriptlang.org/docs/handbook/2/generics.html", "snippet": "A major part of software engineering is building reusable components. TypeScript generics let you write flexible, reusable functions and classes."},
+      {"id": "c", "title": "Advanced TypeScript Utility Types", "url": "https://www.typescriptlang.org/docs/handbook/utility-types.html", "snippet": "TypeScript provides several utility types that make type transformations easier, including Partial, Required, Pick, and Omit."},
+      {"id": "d", "title": "Go Generics Introduction", "url": "https://go.dev/doc/tutorial/generics", "snippet": "With generics, you can declare and use functions or types that are written to work with any of a set of types provided by calling code."},
+      {"id": "e", "title": "Python Type Hints Guide", "url": "https://docs.python.org/3/library/typing.html", "snippet": "The typing module supports type hints as specified by PEP 484 and PEP 526."}
+    ],
+    "expectedTop1": "b",
+    "expectedTop3": ["b", "c", "d"]
+  },
+  {
+    "query": "getting started with react hooks",
+    "candidates": [
+      {"id": "a", "title": "Angular Directives Tutorial", "url": "https://angular.io/guide/attribute-directives", "snippet": "Directives are classes that add additional behavior to elements in your Angular applications."},
+      {"id": "b", "title": "Introduction to React Hooks", "url": "https://react.dev/learn/state-a-components-memory", "snippet": "Hooks let you use state and other React features without writing a class. useState, useEffect, and useCallback are the most common hooks."},
+      {"id": "c", "title": "React Hook Patterns and Best Practices", "url": "https://react.dev/learn/reusing-logic-with-custom-hooks", "snippet": "Custom Hooks let you share stateful logic between components. Build your own hooks to encapsulate complex logic."},
+      {"id": "d", "title": "React Class Component Migration Guide", "url": "https://react.dev/reference/react/Component", "snippet": "Migrating from class components to function components with hooks gives you simpler, more readable code."},
+      {"id": "e", "title": "Vue Composables Introduction", "url": "https://vuejs.org/guide/reusability/composables.html", "snippet": "A composable is a function that leverages Vue Composition API to encapsulate and reuse stateful logic."}
+    ],
+    "expectedTop1": "b",
+    "expectedTop3": ["b", "c", "d"]
+  },
+  {
+    "query": "async await best practices javascript",
+    "candidates": [
+      {"id": "a", "title": "JavaScript Callback Hell Patterns", "url": "https://callbackhell.com", "snippet": "Asynchronous JavaScript, or JavaScript that uses callbacks, is hard to get right. Writing readable callback-based code requires discipline."},
+      {"id": "b", "title": "Promise.all and Promise.race Guide", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all", "snippet": "Promise.all takes an iterable of promises and returns a single promise that resolves when all input promises have resolved."},
+      {"id": "c", "title": "Async/Await Best Practices in JavaScript", "url": "https://developer.mozilla.org/en-US/docs/Learn/JavaScript/Asynchronous/Promises", "snippet": "Async/await makes asynchronous code look and behave more like synchronous code. Always handle errors with try/catch, avoid unnecessary await chains."},
+      {"id": "d", "title": "Generator Functions in JavaScript", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/function*", "snippet": "Generator functions return a Generator object. They can be paused and resumed, making them useful for async iteration."},
+      {"id": "e", "title": "JavaScript Event Loop Explained", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Event_loop", "snippet": "The event loop monitors the call stack and the callback queue. If the call stack is empty, it takes the first event from the queue."}
+    ],
+    "expectedTop1": "c",
+    "expectedTop3": ["c", "d", "e"]
+  },
+  {
+    "query": "graphql vs rest api comparison",
+    "candidates": [
+      {"id": "a", "title": "GraphQL Subscriptions and Real-time Updates", "url": "https://graphql.org/learn/subscriptions/", "snippet": "GraphQL subscriptions allow clients to receive real-time notifications from the server when data changes."},
+      {"id": "b", "title": "REST API Design Principles", "url": "https://restfulapi.net/rest-api-design-tutorial-with-example/", "snippet": "REST API design guidelines cover naming conventions, resource representation, HTTP methods, and status codes."},
+      {"id": "c", "title": "GraphQL vs REST: A Practical Comparison", "url": "https://www.apollographql.com/blog/graphql/basics/graphql-vs-rest/", "snippet": "GraphQL and REST are both ways to transfer data over HTTP. REST uses multiple endpoints, GraphQL uses a single endpoint with flexible queries."},
+      {"id": "d", "title": "GraphQL Query Language Overview", "url": "https://graphql.org/learn/queries/", "snippet": "GraphQL queries let you ask for exactly the fields you need, making fetching predictable and efficient compared to over-fetching with REST."},
+      {"id": "e", "title": "API Gateway Architecture Patterns", "url": "https://microservices.io/patterns/apigateway.html", "snippet": "An API gateway is a server that acts as an API front-end, receiving requests and routing them to the appropriate service."}
+    ],
+    "expectedTop1": "c",
+    "expectedTop3": ["c", "d", "e"]
+  },
+  {
+    "query": "center element vertically horizontally css",
+    "candidates": [
+      {"id": "a", "title": "CSS Grid Layout Complete Guide", "url": "https://css-tricks.com/snippets/css/complete-guide-grid/", "snippet": "CSS grid is a two-dimensional layout system. Items can be placed in rows and columns, and you can use place-items to center them."},
+      {"id": "b", "title": "Bootstrap 5 Utility Classes", "url": "https://getbootstrap.com/docs/5.0/utilities/flex/", "snippet": "Bootstrap includes dozens of utility classes for showing, hiding, aligning, and spacing content."},
+      {"id": "c", "title": "CSS Flexbox Centering Techniques", "url": "https://css-tricks.com/snippets/css/a-guide-to-flexbox/", "snippet": "To center an element horizontally and vertically with flexbox: display:flex, justify-content:center, align-items:center on the parent."},
+      {"id": "d", "title": "CSS Positioning: Absolute and Relative", "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/position", "snippet": "CSS position property with absolute positioning combined with transform:translate(-50%,-50%) is a classic centering technique."},
+      {"id": "e", "title": "CSS Transform and Translate", "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/transform", "snippet": "CSS transforms apply 2D or 3D transformations. translate(-50%,-50%) on an absolutely-positioned element centers it perfectly."}
+    ],
+    "expectedTop1": "c",
+    "expectedTop3": ["c", "d", "e"]
+  },
+  {
+    "query": "docker containerize node application",
+    "candidates": [
+      {"id": "a", "title": "Kubernetes Pod Scheduling Deep Dive", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/", "snippet": "Kubernetes scheduler assigns pods to nodes based on resource availability, affinity rules, and taints."},
+      {"id": "b", "title": "Virtual Machines vs Containers Explained", "url": "https://www.docker.com/resources/what-container/", "snippet": "Containers share the host OS kernel, making them lighter and faster to start than virtual machines."},
+      {"id": "c", "title": "Docker Compose for Development Environments", "url": "https://docs.docker.com/compose/gettingstarted/", "snippet": "Docker Compose lets you define multi-container applications in a YAML file. It starts your entire stack with one command."},
+      {"id": "d", "title": "Dockerizing a Node.js Application", "url": "https://nodejs.org/en/docs/guides/nodejs-docker-webapp", "snippet": "This guide shows you how to put a Node.js app inside a Docker container. Create a Dockerfile, define WORKDIR, copy package.json, run npm install."},
+      {"id": "e", "title": "Docker Networking Basics", "url": "https://docs.docker.com/network/", "snippet": "Docker's networking subsystem is pluggable using drivers. The default bridge network connects containers on the same host."}
+    ],
+    "expectedTop1": "d",
+    "expectedTop3": ["d", "c", "e"]
+  },
+  {
+    "query": "python isolate project dependencies",
+    "candidates": [
+      {"id": "a", "title": "Conda Environment Management", "url": "https://docs.conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html", "snippet": "Conda environments allow you to manage packages and dependencies for different projects separately."},
+      {"id": "b", "title": "pyenv Python Version Manager", "url": "https://github.com/pyenv/pyenv", "snippet": "pyenv lets you easily switch between multiple versions of Python. It sets PYTHON_VERSION in .python-version files."},
+      {"id": "c", "title": "pip freeze and requirements.txt", "url": "https://pip.pypa.io/en/stable/cli/pip_freeze/", "snippet": "pip freeze outputs installed packages in requirements format. Use it to snapshot your project's dependencies."},
+      {"id": "d", "title": "Python venv Module Documentation", "url": "https://docs.python.org/3/library/venv.html", "snippet": "The venv module creates lightweight virtual environments with their own Python binary and can have their own independent sets of installed packages."},
+      {"id": "e", "title": "Poetry Python Package Manager", "url": "https://python-poetry.org/docs/", "snippet": "Poetry manages Python package dependencies with a pyproject.toml file and creates reproducible virtual environments automatically."}
+    ],
+    "expectedTop1": "d",
+    "expectedTop3": ["d", "c", "e"]
+  },
+  {
+    "query": "git rebase vs merge which to use",
+    "candidates": [
+      {"id": "a", "title": "Git Branching Strategies for Teams", "url": "https://www.atlassian.com/git/tutorials/comparing-workflows", "snippet": "Git branching strategies like Gitflow, trunk-based development, and feature branches help teams collaborate effectively."},
+      {"id": "b", "title": "Git Cherry-Pick Tutorial", "url": "https://www.atlassian.com/git/tutorials/cherry-pick", "snippet": "git cherry-pick is a powerful command that enables arbitrary Git commits to be picked by reference and appended to the current working HEAD."},
+      {"id": "c", "title": "Git Stash and Unstash Guide", "url": "https://www.atlassian.com/git/tutorials/saving-changes/git-stash", "snippet": "git stash temporarily shelves changes you have made to your working copy so you can work on something else."},
+      {"id": "d", "title": "Merge vs Rebase in Git Explained", "url": "https://www.atlassian.com/git/tutorials/merging-vs-rebasing", "snippet": "Both merge and rebase integrate changes from one branch into another. Rebase rewrites history for a cleaner linear log; merge preserves branch context."},
+      {"id": "e", "title": "Interactive Rebase Git Workflow", "url": "https://www.atlassian.com/git/tutorials/rewriting-history/git-rebase-i", "snippet": "Interactive rebase (git rebase -i) lets you alter commits as they are moved to the new branch: squash, fixup, reword, or drop commits."}
+    ],
+    "expectedTop1": "d",
+    "expectedTop3": ["d", "e", "a"]
+  },
+  {
+    "query": "nodejs event loop performance",
+    "candidates": [
+      {"id": "a", "title": "Node.js Event Loop Deep Dive", "url": "https://nodejs.org/en/docs/guides/event-loop-timers-and-nexttick", "snippet": "The Node.js event loop allows non-blocking I/O operations by offloading to the OS when possible. Understanding phases (timers, I/O, idle, poll, check, close) is key to performance."},
+      {"id": "b", "title": "Node.js Clustering for Multi-core Performance", "url": "https://nodejs.org/api/cluster.html", "snippet": "The cluster module allows creation of child processes that share server ports, taking advantage of multi-core systems."},
+      {"id": "c", "title": "Node.js Memory Profiling Tools", "url": "https://nodejs.org/en/docs/guides/diagnostics/memory/using-heap-snapshot", "snippet": "Node.js provides heap snapshot and CPU profile tools to diagnose memory leaks and CPU-bound performance issues."},
+      {"id": "d", "title": "libuv Thread Pool Configuration", "url": "https://docs.libuv.org/en/v1.x/threadpool.html", "snippet": "libuv's thread pool handles file system and DNS operations. UV_THREADPOOL_SIZE environment variable controls the pool size."},
+      {"id": "e", "title": "Node.js Stream Processing for Throughput", "url": "https://nodejs.org/api/stream.html", "snippet": "Streams in Node.js allow processing data as it arrives, reducing memory footprint for large payloads."}
+    ],
+    "expectedTop1": "a",
+    "expectedTop3": ["a", "b", "c"]
+  },
+  {
+    "query": "sql join tables tutorial",
+    "candidates": [
+      {"id": "a", "title": "SQL Joins: INNER, LEFT, RIGHT, FULL Explained", "url": "https://www.w3schools.com/sql/sql_join.asp", "snippet": "SQL JOIN clause combines rows from two or more tables based on a related column. INNER JOIN returns matching rows; LEFT JOIN includes all rows from the left table."},
+      {"id": "b", "title": "SQL Subqueries and Derived Tables", "url": "https://www.postgresql.org/docs/current/queries-table-expressions.html", "snippet": "Subqueries and derived tables let you use the result of one query as input to another, enabling complex data retrieval in a single statement."},
+      {"id": "c", "title": "SQL Aggregate Functions and GROUP BY", "url": "https://www.postgresql.org/docs/current/tutorial-agg.html", "snippet": "Aggregate functions like COUNT, SUM, AVG, MAX, and MIN work on sets of rows. Use GROUP BY to apply them to subsets."},
+      {"id": "d", "title": "NoSQL vs SQL Database Comparison", "url": "https://www.mongodb.com/nosql-explained/nosql-vs-sql", "snippet": "NoSQL databases are non-relational and scale horizontally. SQL databases use structured schemas and support complex joins."},
+      {"id": "e", "title": "SQL Window Functions Tutorial", "url": "https://www.postgresql.org/docs/current/tutorial-window.html", "snippet": "Window functions perform calculations across a set of table rows related to the current row using OVER, PARTITION BY, and ORDER BY."}
+    ],
+    "expectedTop1": "a",
+    "expectedTop3": ["a", "b", "c"]
+  }
+]

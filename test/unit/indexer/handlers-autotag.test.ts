@@ -49,7 +49,7 @@ vi.mock('../../../src/storage/settings-secret.js', () => ({
 const mockTag = vi.fn();
 const mockCreateRemoteClient = vi.fn(() => ({ tag: mockTag }));
 vi.mock('../../../src/models/remote.js', () => ({
-  createRemoteClient: (_cfg: unknown) => mockCreateRemoteClient(),
+  createRemoteClient: () => mockCreateRemoteClient(),
 }));
 
 const mockGetByItemId = vi.fn();

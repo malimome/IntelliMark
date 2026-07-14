@@ -107,3 +107,15 @@ Replaced the autotag stub in `src/indexer/handlers.ts` with a real handler: load
 1. The `autotag` handler does not save the updated lex to IDB (`saveLex`), so a background restart before the lex is next serialized would lose the in-memory tag data until the item is re-indexed. This is a minor durability gap — acceptable for now but worth hardening in a future pass.
 2. Dynamic imports (`getFeatureFlag`, `getRemoteConfig`, `getRemoteApiKey`, `createRemoteClient`, `snippets`) are re-resolved on every autotag job; module caching means this is O(1) after first import but adds one tick of overhead per call.
 3. The `autotag-run-once` RPC in `background/index.ts` uses a dynamic import of `handlers` (`await import('../indexer/handlers.js')`) which is circular with the existing static import at the top of the file — this works at runtime (ESM cycles are allowed) but is slightly inconsistent. The handler could instead be extracted into a shared helper to avoid the dynamic import.
+
+## T11
+
+**Commit:** `3986c01`
+
+**Summary:**
+Created `src/ui/options/sections/intelligence.ts` with `mountIntelligence(root, rpc)`. Renders a dismissible "experimental features" banner (state persisted in `browser.storage.local` under `intel-banner-dismissed`) and four toggle rows for `REMOTE_MODEL`, `RERANK`, `AUTOTAG`, and `TAB_DEDUP` feature flags. Each row binds to `feature-flag-get`/`feature-flag-set` RPCs. Toggling any remote-dependent flag (`REMOTE_MODEL`, `RERANK`, `AUTOTAG`) on checks `remote-config-get` for `hasKey`; if absent, an inline non-blocking warning is displayed ("No API key configured — set one in the Model section."). Added `Intelligence` nav entry and section to `index.html`; wired `mountIntelligence` into `main.ts`. 11 unit tests across 6 scenarios (mount reflects flags, toggle-on no-key warning, toggle-on with key, toggle-off no warning, dismiss banner, pre-dismissed banner hidden). Tests: +11 passing. Options bundle: 12.9 KB gz (budget 60 KB).
+
+**Concerns:**
+1. `mountIntelligence` shares the same `RpcClient` type alias defined in every section file — a shared `types.ts` for options sections would reduce duplication across the growing section count.
+2. The `intel-banner-dismissed` key is a raw string constant in the section file with no reference to a shared storage-keys registry; if the key is ever refactored it must be updated manually.
+3. Warning state (per-flag "no API key" message) is not re-evaluated on re-mount if the user saves an API key in the Model section while the Intelligence section is already open — a storage listener or RPC event would be needed for live refresh.

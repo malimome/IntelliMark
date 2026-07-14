@@ -22,4 +22,6 @@ export interface RpcMethodMap {
   'dismiss-banner': { args: []; result: void };
   'banner-state': { args: []; result: 'migrate' | undefined };
   'force-navigate': { args: [id: string]; result: { tabId: number } };
+  'wizard-bookmark-count': { args: []; result: number };
+  'wizard-start-index': { args: []; result: { enqueued: number } };
 }

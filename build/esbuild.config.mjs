@@ -9,12 +9,15 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRY_POINTS = {
   'background/index': 'src/background/index.ts',
   'ui/popup/main': 'src/ui/popup/main.ts',
+  'ui/onboarding/main': 'src/ui/onboarding/main.ts',
   'models/worker': 'src/models/worker.ts'
 };
 
 const STATIC_COPIES = [
   { src: 'src/ui/popup/index.html', dst: 'ui/popup/index.html' },
   { src: 'src/ui/popup/styles.css', dst: 'ui/popup/styles.css' },
+  { src: 'src/ui/onboarding/index.html', dst: 'ui/onboarding/index.html' },
+  { src: 'src/ui/onboarding/styles.css', dst: 'ui/onboarding/styles.css' },
   { src: 'assets', dst: 'assets' },
   // WASM kernel for dot-wasm.ts — loader: {'.wasm': 'file'} rewrites the URL
   // when the module is bundled; this static copy ensures the binary is present

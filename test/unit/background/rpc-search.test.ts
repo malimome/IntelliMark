@@ -116,4 +116,19 @@ describe('search RPC — integration', () => {
     const resp = await sendRpc('dismiss-banner', []);
     expect(resp.ok).toBe(true);
   });
+
+  it('wizard-bookmark-count RPC returns a number', async () => {
+    const resp = await sendRpc('wizard-bookmark-count', []);
+    expect(resp.ok).toBe(true);
+    if (resp.ok) expect(typeof resp.value).toBe('number');
+  });
+
+  it('wizard-start-index RPC returns {enqueued: number}', async () => {
+    const resp = await sendRpc('wizard-start-index', []);
+    expect(resp.ok).toBe(true);
+    if (resp.ok) {
+      const val = resp.value as { enqueued: number };
+      expect(typeof val.enqueued).toBe('number');
+    }
+  });
 });

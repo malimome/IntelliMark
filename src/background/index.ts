@@ -18,6 +18,7 @@ import { installOmnibox } from './omnibox.js';
 import { installStartupWarm } from './warm.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
+import * as wizard from './wizard.js';
 
 let started = false;
 let readyResolve!: () => void;
@@ -70,6 +71,8 @@ async function bootstrap(): Promise<void> {
       (await migration.getBannerState()) ? 'migrate' : undefined,
     );
     registerHandler('force-navigate', async (id) => actions.forceNavigate(id as string));
+    registerHandler('wizard-bookmark-count', async () => wizard.getBookmarkCount());
+    registerHandler('wizard-start-index', async () => wizard.startBulkIndex());
 
     installOmnibox();
     installStartupWarm();
@@ -88,9 +91,13 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-browser.runtime.onInstalled.addListener(() => {
-  log.info('installed');
-  void runBulkPassIfNeeded();
+browser.runtime.onInstalled.addListener((details) => {
+  log.info('installed', { reason: details.reason });
+  if (details.reason === 'install') {
+    void browser.tabs.create({ url: browser.runtime.getURL('ui/onboarding/index.html') });
+  } else {
+    void runBulkPassIfNeeded();
+  }
 });
 browser.runtime.onStartup?.addListener?.(() => {
   log.info('startup');

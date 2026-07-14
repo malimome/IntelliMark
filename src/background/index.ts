@@ -66,6 +66,9 @@ async function bootstrap(): Promise<void> {
     registerHandler('top-folders', async (n) => actions.topFolders(n as number));
     registerHandler('migrate-rebuild', async () => migration.runMigration());
     registerHandler('dismiss-banner', async () => migration.dismissBanner());
+    registerHandler('banner-state', async () =>
+      (await migration.getBannerState()) ? 'migrate' : undefined,
+    );
 
     installOmnibox();
     installStartupWarm();

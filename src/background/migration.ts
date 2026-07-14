@@ -65,3 +65,8 @@ export async function runMigration(): Promise<{ enqueued: number }> {
 export async function dismissBanner(): Promise<void> {
   await meta.delete(META_KEYS.MIGRATION_PENDING);
 }
+
+/** Return the current banner state ('migrate' if pending, undefined otherwise). */
+export async function getBannerState(): Promise<boolean | undefined> {
+  return meta.get<boolean>(META_KEYS.MIGRATION_PENDING);
+}

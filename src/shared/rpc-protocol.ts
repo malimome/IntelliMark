@@ -20,4 +20,5 @@ export interface RpcMethodMap {
   'top-folders': { args: [n: number]; result: string[] };
   'migrate-rebuild': { args: []; result: { enqueued: number } };
   'dismiss-banner': { args: []; result: void };
+  'banner-state': { args: []; result: 'migrate' | undefined };
 }

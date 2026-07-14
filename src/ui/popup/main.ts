@@ -1,25 +1,71 @@
-import { rpc } from '../shared/rpc.js';
-import type { DebugDump } from '../../background/debug-rpc.js';
+import { rpc as rpcRaw } from '../shared/rpc.js';
+import { createStore } from './state.js';
+import { SearchBox } from './search-box.js';
+import type { RpcClient } from './state.js';
 
-async function boot() {
-  const status = document.getElementById('status');
-  const counts = document.getElementById('counts');
-  const titles = document.getElementById('titles');
-  if (!status || !counts || !titles) return;
-  try {
-    const reply = await rpc<string>('ping');
-    status.textContent = reply;
-    const dump = await rpc<DebugDump>('debug:getAllItems');
-    counts.textContent = `bookmarks: ${dump.counts.bookmark}  history: ${dump.counts.history}  tabs: ${dump.counts.tab}`;
-    titles.innerHTML = '';
-    for (const item of dump.items.slice(0, 5)) {
-      const li = document.createElement('li');
-      li.textContent = `[${item.source}] ${item.title}`;
-      titles.appendChild(li);
-    }
-  } catch (err) {
-    status.textContent = `error: ${(err as Error).message}`;
-  }
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-void boot();
+const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
+
+function boot(): void {
+  const bannerEl = document.getElementById('banner')!;
+  const searchEl = document.getElementById('search')!;
+  const resultsEl = document.getElementById('results')!;
+  const errorEl = document.getElementById('error')!;
+
+  const store = createStore(rpc);
+  new SearchBox(store, searchEl);
+
+  function render(): void {
+    const s = store.state();
+
+    // Banner
+    if (s.banner === 'migrate') {
+      bannerEl.innerHTML =
+        'Legacy data detected — <strong>Rebuild index?</strong> ' +
+        '<button id="btn-rebuild">Rebuild</button> ' +
+        '<button id="btn-dismiss">Dismiss</button>';
+      document.getElementById('btn-rebuild')?.addEventListener('click', () => {
+        void rpc('migrate-rebuild');
+      });
+      document.getElementById('btn-dismiss')?.addEventListener('click', () => {
+        void store.dismissBanner();
+      });
+    } else {
+      bannerEl.innerHTML = '';
+    }
+
+    // Error
+    if (s.error) {
+      errorEl.textContent = s.error;
+      errorEl.removeAttribute('hidden');
+    } else {
+      errorEl.hidden = true;
+    }
+
+    // Results / loading / hint
+    if (s.query.trim() === '') {
+      resultsEl.innerHTML =
+        '<p class="hint">Type to search — @tabs, site:, in:, before:, after:</p>';
+    } else if (s.loading) {
+      resultsEl.innerHTML = '<div class="spinner" aria-label="Loading…"></div>';
+    } else {
+      resultsEl.innerHTML =
+        '<ul>' +
+        s.results.map((r) => `<li>${escapeHtml(r.title)}</li>`).join('') +
+        '</ul>';
+    }
+  }
+
+  store.subscribe(render);
+  render();
+}
+
+boot();
+

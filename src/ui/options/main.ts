@@ -7,6 +7,7 @@ import { mountStorage } from './sections/storage.js';
 import { mountSearch } from './sections/search.js';
 import { mountPrivacy } from './sections/privacy.js';
 import { mountExperimental } from './sections/experimental.js';
+import { mountIntelligence } from './sections/intelligence.js';
 
 type RpcClient = <M extends keyof RpcMethodMap>(
   method: M,
@@ -22,6 +23,7 @@ mountStorage(document.querySelector('.storage-mount')!, rpc);
 mountSearch(document.querySelector('.search-mount')!, rpc);
 mountPrivacy(document.querySelector('.privacy-mount')!, rpc);
 mountExperimental(document.querySelector('.experimental-mount')!, rpc);
+mountIntelligence(document.querySelector('.intelligence-mount')!, rpc);
 
 // Highlight active nav link on scroll
 const sections = document.querySelectorAll<HTMLElement>('section[id]');

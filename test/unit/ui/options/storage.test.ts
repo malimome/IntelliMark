@@ -28,6 +28,8 @@ function makeRpc(): { rpc: RpcClient; calls: Array<[string, ...unknown[]]> } {
   const rpc = vi.fn(async (method: string, ...args: unknown[]) => {
     calls.push([method, ...args]);
     if (method === 'storage-usage-detailed') return DEFAULT_DETAILED;
+    if (method === 'export-profile') return { json: '{"version":1,"schemaVersion":1,"modelId":"unset","createdAt":0,"items":[],"vectors":[],"snippets":[],"meta":[]}' };
+    if (method === 'import-profile') return { items: 3, vectors: 2, snippets: 1, skipped: 0, reembedEnqueued: 0 };
     return undefined;
   }) as unknown as RpcClient;
   return { rpc, calls };
@@ -219,5 +221,201 @@ describe('storage section', () => {
     await flush();
     unmount();
     expect(root.children.length).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Backup & restore section
+// ---------------------------------------------------------------------------
+
+describe('storage section — backup & restore', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders export and import buttons', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    expect(root.querySelector('.btn-export')).not.toBeNull();
+    expect(root.querySelector('.btn-import')).not.toBeNull();
+  });
+
+  it('renders a hidden file input accepting .json', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    const input = root.querySelector<HTMLInputElement>('input[type=file]');
+    expect(input).not.toBeNull();
+    expect(input!.accept).toBe('.json');
+  });
+
+  it('export button calls export-profile RPC', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const btn = root.querySelector<HTMLButtonElement>('.btn-export')!;
+    btn.click();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'export-profile')).toBe(true);
+  });
+
+  it('export button is disabled while running and re-enabled after', async () => {
+    let resolveExport!: (v: { json: string }) => void;
+    const slowRpc = vi.fn(async (method: string) => {
+      if (method === 'storage-usage-detailed') return DEFAULT_DETAILED;
+      if (method === 'export-profile') {
+        return new Promise<{ json: string }>((res) => { resolveExport = res; });
+      }
+      return undefined;
+    }) as unknown as RpcClient;
+
+    const root = document.createElement('div');
+    mountStorage(root, slowRpc);
+    await flush();
+
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const btn = root.querySelector<HTMLButtonElement>('.btn-export')!;
+    btn.click();
+    await flush(2);
+
+    expect(btn.disabled).toBe(true);
+    expect(btn.textContent).toBe('…');
+
+    resolveExport({ json: '{}' });
+    await flush(10);
+
+    expect(btn.disabled).toBe(false);
+    expect(btn.textContent).toBe('Export profile');
+  });
+
+  it('import button triggers file input click', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    const fileInput = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
+    const btn = root.querySelector<HTMLButtonElement>('.btn-import')!;
+    btn.click();
+    await flush();
+
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
+  it('file-change with confirm calls import-profile RPC', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+
+    const dumpJson = JSON.stringify({
+      version: 1, schemaVersion: 1, modelId: 'unset',
+      createdAt: 0, items: [], vectors: [], snippets: [], meta: [],
+    });
+
+    class MockFileReader {
+      onload: ((e: Event) => void) | null = null;
+      readonly result = dumpJson;
+      readAsText = () => {
+        setTimeout(() => this.onload?.({} as Event), 0);
+      };
+    }
+    vi.stubGlobal('FileReader', MockFileReader);
+
+    const fileInput = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(fileInput, 'files', {
+      get: () => [new File([dumpJson], 'test.json', { type: 'application/json' })],
+      configurable: true,
+    });
+    fileInput.dispatchEvent(new Event('change'));
+
+    await vi.runAllTimersAsync();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'import-profile')).toBe(true);
+  });
+
+  it('file-change with confirm=false does NOT call import-profile', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => false);
+
+    const dumpJson = '{"version":1}';
+
+    class MockFileReader {
+      onload: ((e: Event) => void) | null = null;
+      readonly result = dumpJson;
+      readAsText = () => {
+        setTimeout(() => this.onload?.({} as Event), 0);
+      };
+    }
+    vi.stubGlobal('FileReader', MockFileReader);
+
+    const fileInput = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(fileInput, 'files', {
+      get: () => [new File([dumpJson], 'test.json')],
+      configurable: true,
+    });
+    fileInput.dispatchEvent(new Event('change'));
+
+    await vi.runAllTimersAsync();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'import-profile')).toBe(false);
+  });
+
+  it('shows import result counts in backup-status element', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+
+    const dumpJson = '{"version":1}';
+
+    class MockFileReader {
+      onload: ((e: Event) => void) | null = null;
+      readonly result = dumpJson;
+      readAsText = () => {
+        setTimeout(() => this.onload?.({} as Event), 0);
+      };
+    }
+    vi.stubGlobal('FileReader', MockFileReader);
+
+    const fileInput = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(fileInput, 'files', {
+      get: () => [new File([dumpJson], 'test.json')],
+      configurable: true,
+    });
+    fileInput.dispatchEvent(new Event('change'));
+
+    await vi.runAllTimersAsync();
+    await flush(10);
+
+    const status = root.querySelector('.backup-status');
+    expect(status?.textContent).toMatch(/items/i);
   });
 });

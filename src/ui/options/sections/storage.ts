@@ -86,6 +86,36 @@ export function mountStorage(root: HTMLElement, rpc: RpcClient): { unmount: () =
   clearBtn.textContent = 'Clear everything';
   container.appendChild(clearBtn);
 
+  // Backup & restore section
+  const backupSection = document.createElement('div');
+  backupSection.className = 'backup-section';
+
+  const backupHeading = document.createElement('h3');
+  backupHeading.textContent = 'Backup & restore';
+  backupSection.appendChild(backupHeading);
+
+  const exportBtn = document.createElement('button');
+  exportBtn.className = 'btn-export';
+  exportBtn.textContent = 'Export profile';
+  backupSection.appendChild(exportBtn);
+
+  const importBtn = document.createElement('button');
+  importBtn.className = 'btn-import';
+  importBtn.textContent = 'Import profile';
+  backupSection.appendChild(importBtn);
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.json';
+  fileInput.style.display = 'none';
+  backupSection.appendChild(fileInput);
+
+  const backupStatus = document.createElement('div');
+  backupStatus.className = 'backup-status';
+  backupSection.appendChild(backupStatus);
+
+  container.appendChild(backupSection);
+
   root.appendChild(container);
 
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
@@ -199,6 +229,63 @@ export function mountStorage(root: HTMLElement, rpc: RpcClient): { unmount: () =
         clearBtn.disabled = false;
       }
     }
+  }, { signal: ac.signal });
+
+  // Export profile
+  exportBtn.addEventListener('click', async () => {
+    const label = exportBtn.textContent ?? '';
+    exportBtn.disabled = true;
+    exportBtn.textContent = '…';
+    backupStatus.textContent = '';
+    try {
+      const { json } = await rpc('export-profile');
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      a.download = `intellimark-profile-${date}.json`;
+      a.href = url;
+      a.click();
+      URL.revokeObjectURL(url);
+      backupStatus.textContent = 'Export complete.';
+    } catch (err) {
+      backupStatus.textContent = `Export failed: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      exportBtn.disabled = false;
+      exportBtn.textContent = label;
+    }
+  }, { signal: ac.signal });
+
+  // Import profile — file picker delegates to hidden input
+  importBtn.addEventListener('click', () => { fileInput.click(); }, { signal: ac.signal });
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const json = reader.result as string;
+      fileInput.value = '';
+      if (!confirm('Replace all local data with imported profile? This cannot be undone.')) return;
+      const label = importBtn.textContent ?? '';
+      importBtn.disabled = true;
+      importBtn.textContent = '…';
+      backupStatus.textContent = '';
+      try {
+        const result = await rpc('import-profile', json, false);
+        backupStatus.textContent =
+          `Imported: ${result.items} items, ${result.vectors} vectors, ${result.snippets} snippets` +
+          (result.skipped > 0 ? ` (${result.skipped} skipped)` : '') +
+          (result.reembedEnqueued > 0 ? ` — ${result.reembedEnqueued} re-embed jobs queued` : '');
+        void loadUsage();
+      } catch (err) {
+        backupStatus.textContent = `Import failed: ${err instanceof Error ? err.message : String(err)}`;
+      } finally {
+        importBtn.disabled = false;
+        importBtn.textContent = label;
+      }
+    };
+    reader.readAsText(file);
   }, { signal: ac.signal });
 
   return {

@@ -44,5 +44,9 @@
     "16": "assets/icons/im16.png",
     "48": "assets/icons/im48.png",
     "128": "assets/icons/im128.png"
+  },
+  "sidebar_action": {
+    "default_title": "IntelliMark",
+    "default_panel": "sidepanel/index.html"
   }
 }

@@ -11,6 +11,7 @@ const BUDGETS_KB = {
   'ui/popup/main.js': 50,
   'ui/options/main.js': 60,
   'content-script/snippet.js': 60,
+  'sidepanel/main.js': 30,
 };
 
 async function gzKB(path) {

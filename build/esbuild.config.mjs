@@ -14,7 +14,8 @@ const ENTRY_POINTS = {
   'ui/popup/main': 'src/ui/popup/main.ts',
   'ui/onboarding/main': 'src/ui/onboarding/main.ts',
   'ui/options/main': 'src/ui/options/main.ts',
-  'models/worker': 'src/models/worker.ts'
+  'models/worker': 'src/models/worker.ts',
+  'sidepanel/main': 'src/ui/sidepanel/main.ts',
 };
 
 const STATIC_COPIES = [
@@ -24,6 +25,8 @@ const STATIC_COPIES = [
   { src: 'src/ui/onboarding/styles.css', dst: 'ui/onboarding/styles.css' },
   { src: 'src/ui/options/index.html', dst: 'ui/options/index.html' },
   { src: 'src/ui/options/styles.css', dst: 'ui/options/styles.css' },
+  { src: 'src/ui/sidepanel/index.html', dst: 'sidepanel/index.html' },
+  { src: 'src/ui/sidepanel/styles.css', dst: 'sidepanel/styles.css' },
   { src: 'assets', dst: 'assets' },
   // WASM kernel for dot-wasm.ts — loader: {'.wasm': 'file'} rewrites the URL
   // when the module is bundled; this static copy ensures the binary is present

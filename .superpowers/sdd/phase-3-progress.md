@@ -107,7 +107,7 @@ Created `src/indexer/producers/bulk-crawl.ts`: throttled 1-URL/1.5s background c
 
 ## T8
 
-**Commit:** (pending)
+**Commit:** (3f1fb28)
 
 Created `src/ui/options/sections/snippets.ts` with master toggle (`snippet-set-enabled`), opportunistic sub-toggle (`snippet-set-opportunistic`), status readout (`{total, unfetchable}` from `snippet-get-status`), and start/pause/cancel bulk-crawl controls with live progress polling every 2 s (setInterval, cleared on unmount). Permission-denied errors revert the toggle and show inline "Snippet capture needs permission…" text. Decoupled `snippet-set-enabled` / `snippet-set-opportunistic` into exported `setSnippetEnabled` / `setSnippetOpportunistic` in `opportunistic-snippet.ts`, both registering their handlers inside `installOpportunisticSnippet`. `setSnippetEnabled(true)` calls `requestAllUrls()`; if denied, throws `'permission-denied'` without persisting. `setSnippetEnabled(false)` revokes `<all_urls>` only when bulk-crawl is not running. `setSnippetOpportunistic` manages `SNIPPET_OPPORTUNISTIC_ENABLED` independently (no revoke on disable). `settings.clearAll` now dynamically imports `removeAllUrls` and calls it after clearing stores. Added nav link + `<section id="snippets">` to `index.html`; mounted via `mountSnippets` in `main.ts`. Added `snippet-set-opportunistic` to `RpcMethodMap`. New tests: `test/unit/ui/options/sections/snippets.test.ts` (11 tests), updated `test/unit/background/settings.test.ts` (+1 test), updated `test/unit/indexer/producers/opportunistic-snippet.test.ts` (+7 tests).
 
@@ -128,3 +128,16 @@ Added `storage-usage-detailed` RPC to `RpcMethodMap` returning per-store `{count
 1. `JSON.stringify(row).length` is a char-count proxy (not UTF-8 bytes) — underestimates multi-byte characters by up to 4×. Acceptable for the indicative UI display, but `TextEncoder.encode(JSON.stringify(row)).length` would be more accurate at the cost of extra allocations.
 2. `rebuildLex()` returns `{ enqueued: 0 }` when `getSharedLex()` is undefined (service worker cold-boot race). Callers should be aware that the RPC succeeding with 0 does not mean no items exist.
 3. The `storage-usage-detailed` implementation makes 6 separate IndexedDB transactions plus `navigator.storage.estimate()` serially; for very large stores this could be slow. Parallelising with `Promise.all` would help.
+
+## T11
+
+**Commit:** (pending)
+
+Created `src/platform/sidebar.ts` with `SidebarAPI` interface and `getSidebar()`. Detection is live at call time: chromium path uses `browser.sidePanel.open({tabId})` (queries active tab), firefox path uses `browser.sidebarAction.open()`. `setContext(url)` writes `META_KEYS.SIDEBAR_CONTEXT_URL` (added) and broadcasts `sidebar-context-changed`; sendMessage errors are swallowed when no sidepanel is open. Added `sidebar-context-get` and `sidebar-similar` to `RpcMethodMap`. `sidebar-similar` does vector dot-product similarity over all items (top-10, excluding the query item itself) and falls back to lex search when no vector is stored. Created minimal `src/ui/sidepanel/` shell (index.html, styles.css, main.ts) that loads context on boot, renders a ranked list of up to 10 similar pages, and re-fetches on `sidebar-context-changed` broadcast. Wired `registerSidebarHandlers` in background bootstrap. Added `side_panel` + `sidePanel` permission to chromium manifest; `sidebar_action` to firefox manifest. New esbuild entry `sidepanel/main` outputs 5.1 KB gz (budget 30 KB). 26 new tests (520 total from 494).
+
+**Verification:** ✓ pnpm test (520 tests, 72 files), ✓ pnpm lint, ✓ pnpm typecheck, ✓ pnpm build, ✓ pnpm check:size (sidepanel 5.1 KB gz < 30 KB; background 59.8 KB gz < 100 KB)
+
+**Concerns:**
+1. `sidebarSimilar` loads all items and all their vectors via `Promise.all` — O(n) full scan. Acceptable for Phase 3 (<5k items), but Phase 4 must introduce an ANN index or pre-built neighbour cache to keep latency under 100 ms at scale.
+2. `getSidebar().open()` on chromium queries `tabs.query({active:true,currentWindow:true})` which requires the call to originate from a user-gesture context (popup or action click). Callers in background service workers without a frame will see the tab query return an empty array and throw — handled by the caller.
+3. Firefox `sidebarAction.open()` is only callable from a user gesture; calling it programmatically (e.g., from background on tab-activate) silently fails. Task 12's dwell-debounce design should rely on `setContext` broadcasts rather than programmatic `open()`.

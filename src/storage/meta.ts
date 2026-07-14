@@ -20,6 +20,7 @@ export const META_KEYS = {
   CRAWL_PROGRESS: 'crawl_progress',
   // T11: sidebar (consumers wired in T11)
   SIDEBAR_ENABLED: 'sidebar_enabled',
+  SIDEBAR_CONTEXT_URL: 'sidebar_context_url',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {

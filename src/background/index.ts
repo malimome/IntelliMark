@@ -172,6 +172,9 @@ async function bootstrap(): Promise<void> {
         name as import('../shared/config.js').FeatureName,
         enabled as boolean,
       );
+      if (name === 'REMOTE_MODEL') {
+        await refreshModelId();
+      }
     });
 
     // T8: autotag manual trigger RPC

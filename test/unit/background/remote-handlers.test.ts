@@ -268,7 +268,10 @@ describe('feature-flag-get handler', () => {
 });
 
 describe('feature-flag-set handler', () => {
-  beforeEach(() => { mockSetFeatureFlag.mockReset().mockResolvedValue(undefined); });
+  beforeEach(() => {
+    mockSetFeatureFlag.mockReset().mockResolvedValue(undefined);
+    vi.mocked(refreshModelId).mockReset().mockResolvedValue('local:MiniLM-L6-v2');
+  });
 
   it('calls setFeatureFlag with name and enabled=true', async () => {
     await handler('feature-flag-set')('REMOTE_MODEL', true);
@@ -278,5 +281,23 @@ describe('feature-flag-set handler', () => {
   it('calls setFeatureFlag with name and enabled=false', async () => {
     await handler('feature-flag-set')('AUTOTAG', false);
     expect(mockSetFeatureFlag).toHaveBeenCalledWith('AUTOTAG', false);
+  });
+
+  it('calls refreshModelId when REMOTE_MODEL is toggled on', async () => {
+    await handler('feature-flag-set')('REMOTE_MODEL', true);
+    expect(refreshModelId).toHaveBeenCalled();
+  });
+
+  it('calls refreshModelId when REMOTE_MODEL is toggled off', async () => {
+    await handler('feature-flag-set')('REMOTE_MODEL', false);
+    expect(refreshModelId).toHaveBeenCalled();
+  });
+
+  it('does not call refreshModelId when other flags are toggled', async () => {
+    for (const flag of ['RERANK', 'AUTOTAG', 'TAB_DEDUP'] as const) {
+      vi.mocked(refreshModelId).mockReset();
+      await handler('feature-flag-set')(flag, true);
+      expect(refreshModelId).not.toHaveBeenCalled();
+    }
   });
 });

@@ -167,3 +167,27 @@ Created offline re-rank benchmark harness. Added `test/eval/fixtures/rerank-fixt
 - `test/unit/background/remote-handlers.test.ts` — 3 new `feature-flag-set` tests: `refreshModelId` called on REMOTE_MODEL toggle-on, toggle-off; NOT called for RERANK/AUTOTAG/TAB_DEDUP.
 
 **Final counts:** tests 742 → 743 (+3 remote-handlers, -2 router), lint ✓, typecheck ✓, build ✓, size ✓ (background 69.8 KB gz / 100 budget).
+
+## T13
+
+**Commit:** `f00c930`
+
+**Summary:**
+Release cut for v2.2.0-beta.1. Version bumped: `package.json` 2.1.0-beta.1 → 2.2.0-beta.1; `manifests/chromium.json` version 2.1.0 → 2.2.0 / version_name 2.1.0-beta.1 → 2.2.0-beta.1; `manifests/firefox.json` version 2.1.0 → 2.2.0 + version_name 2.2.0-beta.1 added. Created `CHANGELOG.md` (top entry: Phase 4 scope). Created `docs/release-notes/v2.2.0-beta.1.md` (highlights, RPC table, feature flag matrix, known limitations). Updated `docs/release/checklist.md` with v2.2.0-beta.1 section.
+
+**Final counts:** tests 743 ✓, lint ✓, typecheck ✓, build ✓, size ✓.
+
+**Bundle sizes (gz):**
+- background: 69.8 KB (budget 100 KB)
+- popup: 15.7 KB (budget 50 KB)
+- options: 12.9 KB (budget 60 KB)
+- snippet: 14.4 KB (budget 60 KB)
+- sidepanel: 5.1 KB (budget 30 KB)
+- offscreen: 23.5 KB (budget 60 KB)
+
+**Surprises / notes:**
+- Root `manifest.json` is a legacy/placeholder (version 1.0, MV3 boilerplate) not consumed by the build — left untouched.
+- `manifests/firefox.json` had no `version_name` field prior to this task — added alongside `version`.
+- Firefox gecko extension does not require `version_name` by spec but it is harmless and mirrors Chromium convention.
+- No lockfile changes; `pnpm install --frozen-lockfile` not required (lockfile untouched).
+- Tag `v2.2.0-beta.1` intentionally deferred to human operator per task instructions.

@@ -1,0 +1,49 @@
+# Phase 4 Progress Tracking
+
+## T1 — Feature flag scaffolding
+
+**Commit:** `124f24a8dd17989d30324ed57ede167f5f792f9a`
+
+**Summary:** 
+Created feature flag infrastructure: `FEATURES` config defaults in `shared/config.ts` with four flags (REMOTE_MODEL, RERANK, AUTOTAG, TAB_DEDUP), extended META_KEYS in `storage/meta.ts` with corresponding meta keys, and implemented `getFeatureFlag`/`setFeatureFlag` in `shared/features.ts` with safe boolean coercion fallback to defaults. Added comprehensive unit tests covering default behavior, after-write reads, truthy/falsy coercion, and all four flags. All checks pass: tests (615 ✓), lint ✓, typecheck ✓, build ✓, size ✓ within budgets.
+
+**Concerns:**
+1. Boolean coercion is permissive (treats any truthy value as true); consumers should validate stored values if strict typing needed.
+2. Feature flags have no encryption or access control — rely on browser storage permissions.
+3. No runtime toggle UI yet; consumers will wire in toggles in T11.
+
+## T2 — API-key secret storage
+
+**Commit:** `cf4d82bbdc8b5cce6ae6ca31acc538dcd0be9c09`
+
+**Summary:**
+Implemented comprehensive test suite for API-key secret storage module (module created by T1). Created `test/unit/storage/settings-secret.test.ts` with 7 tests covering: round-trip set/get (verify storage key namespacing), clear operations (null returns + hasRemoteApiKey false check), missing key handling, provider independence across openai/azure/ollama/generic, and critical log spy test (mocks log.info/warn/error and verifies raw key string never appears in logs across full round-trip). All checks pass: tests (615 ✓), lint ✓, typecheck ✓, build ✓, size ✓ within budgets.
+
+**Concerns:**
+1. Keys stored in browser.storage.local are not encrypted at rest — rely on browser's own storage security.
+2. No masking mechanism in the module itself; callers must handle UI/logging masking.
+3. Implementation trusts browser.storage.local.get/set contracts; no retry logic for transient failures.
+
+## T3
+
+**Commit:** `75f2b10`
+
+**Summary:**
+Created `src/models/remote.ts` — OpenAI-compatible HTTP client factory (`createRemoteClient`) supporting embed, rerank, tag, and testConnection. Key design choices: `mergeAbortSignals` polyfill (no `AbortSignal.any`); per-attempt timeouts via `createTimeoutSignal` (with `queueMicrotask` deferral to prevent `PromiseRejectionHandledWarning` in fake-timer environments); `Promise.race([fetchPromise, abortPromise])` pattern for clean abort handling; jittered 429/5xx retry (500 / 1500 / 4000ms backoffs ±20%); bearer vs api-key auth scheme from `PROVIDER_PRESETS`; tags filtered to 3–5 `[a-z0-9-]+` items; no key ever passed to `log.*`. 19-test suite in `test/unit/models/remote.test.ts` covers all 16 spec points. All checks pass: tests (634 ✓), lint ✓, typecheck ✓, build ✓, size ✓ (background 63.8 KB gz, well under 100 KB budget — module is tree-shaken from all bundles until wired in T5+).
+
+**Concerns:**
+1. `testConnection` does not retry (single-shot fetch) — intentional for fast feedback but means a transient 5xx returns `{ok: false}` rather than recovering.
+2. `queueMicrotask` inside `createTimeoutSignal`'s setTimeout adds a sub-microsecond delay to the timeout in production — functionally negligible but worth noting if strict deadline enforcement is needed.
+3. `rerank` and `tag` swallow non-abort, non-RemoteError network errors (return input order / `[]`); callers have no way to distinguish a parse failure from a network failure without inspecting the result length.
+
+## T4
+
+**Commit:** `db5c99a`
+
+**Summary:**
+Extended `src/models/router.ts` to route `embedQuery` through the remote client when `REMOTE_MODEL` is enabled, configured (via new `src/storage/remote-config.ts`), and an API key is stored; `embedIndex` always uses local. Added `getModelId()` (sync, returns cached id), `refreshModelId()` (async, reads meta+secret, updates cache), and `_resetModelIdCacheForTest()`. Added `getLocalModelId()` to `local.ts`. `settings-secret.ts` and `remote-config.ts` are loaded lazily (dynamic imports) inside functions, preventing the `webextension-polyfill` from being eagerly pulled into non-browser test contexts. Updated `snippet-handler.ts`, `bulk-crawl.ts`, and `profile-io.ts` to use `router.getModelId()` instead of the `'unknown'` placeholder. Added `refreshModelId()` call to `background/index.ts` bootstrap. Added 12 new tests (router routing × 5, remote-config round-trip × 4, modelId reflection × 3) and updated 5 existing test files. All checks pass: tests (646 ✓), lint ✓, typecheck ✓, build ✓, size ✓ (background 66.9 KB gz, well under 100 KB budget).
+
+**Concerns:**
+1. Dynamic imports for `settings-secret.ts` and `remote-config.ts` add ~1 promise tick of overhead per call to `embedQuery`/`refreshModelId` on first load (module is cached after first import, so subsequent calls are synchronous once cached). Negligible in practice but worth noting for latency-sensitive paths.
+2. `_cachedModelId` is module-level state: if `refreshModelId()` is called concurrently (e.g., two contexts racing during bootstrap), both may compute the same value and write it — no race condition in outcome, but the second IDB round-trip is wasted.
+3. `getModelId()` returns a stale cached value if `refreshModelId()` has not been called yet (or if remote config changes at runtime without a subsequent `refreshModelId()` call). Callers that need the live value must call `refreshModelId()` first.

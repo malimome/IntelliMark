@@ -30,12 +30,20 @@ export function startRpcServer(): void {
         sendResponse({ ok: false, error: `unknown method: ${msg.method}` } satisfies RpcResponse);
         return;
       }
-      handler(...msg.args)
-        .then((value) => { sendResponse({ ok: true, value } satisfies RpcResponse); })
-        .catch((err) => {
-          const message = err instanceof Error ? err.message : String(err);
-          sendResponse({ ok: false, error: message } satisfies RpcResponse);
-        });
+      try {
+        Promise.resolve(handler(...msg.args))
+          .then((value) => { sendResponse({ ok: true, value } satisfies RpcResponse); })
+          .catch((err) => {
+            const message = err instanceof Error ? err.message : String(err);
+            sendResponse({ ok: false, error: message } satisfies RpcResponse);
+          });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: `handler-threw: ${message}` } satisfies RpcResponse);
+      }
+    }).catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      sendResponse({ ok: false, error: `bootstrap-failed: ${message}` } satisfies RpcResponse);
     });
     return true; // always async (barrier may delay dispatch)
   }) as Parameters<typeof browser.runtime.onMessage.addListener>[0]);

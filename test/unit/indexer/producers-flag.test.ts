@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { meta, META_KEYS } from '../../../src/storage/meta.js';
 import { jobs } from '../../../src/storage/jobs.js';
+import { _resetHistoryProducerForTests } from '../../../src/indexer/producers/history.js';
 
 vi.mock('../../../src/platform/index.js', () => ({ browser: {} }));
 
@@ -30,12 +31,26 @@ function makeBookmarkBrowser() {
 
 function makeHistoryBrowser() {
   const visited: Array<(item: { url?: string; title?: string }) => Promise<void> | void> = [];
+  const alarmListeners: Array<(alarm: { name: string }) => void | Promise<void>> = [];
+  const sessionStore: Record<string, unknown> = {};
   return {
     _fire: {
       visited: (item: { url?: string; title?: string }) => Promise.all(visited.map((f) => f(item))),
+      alarm: async (name: string) => { await Promise.all(alarmListeners.map((f) => f({ name }))); },
     },
     history: {
       onVisited: { addListener: (f: (item: { url?: string; title?: string }) => void) => visited.push(f) },
+    },
+    alarms: {
+      create: vi.fn((name: string) => { /* store last alarm name for tests */ (makeHistoryBrowser as unknown as { _lastAlarm: string })._lastAlarm = name; }),
+      onAlarm: { addListener: (f: (alarm: { name: string }) => void) => alarmListeners.push(f) },
+    },
+    storage: {
+      session: {
+        get: vi.fn(async (key: string) => ({ [key]: sessionStore[key] })),
+        set: vi.fn(async (obj: Record<string, unknown>) => { Object.assign(sessionStore, obj); }),
+        remove: vi.fn(async (key: string) => { delete sessionStore[key]; }),
+      },
     },
   };
 }
@@ -95,18 +110,15 @@ describe('producers — bookmark source flag', () => {
 describe('producers — history source flag', () => {
   beforeEach(async () => {
     await meta.delete(META_KEYS.SOURCE_ENABLED_HISTORY);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    _resetHistoryProducerForTests();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('enqueues (via debounce timer) when flag undefined', async () => {
+  it('enqueues (via alarm) when flag undefined', async () => {
     const b = makeHistoryBrowser();
     installHistoryListeners(b as unknown as Parameters<typeof installHistoryListeners>[0]);
     await b._fire.visited({ url: 'https://history.com/', title: 'History' });
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 100);
+    const alarmName = (b.alarms.create as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    await b._fire.alarm(alarmName);
     const pending = await jobs.pending();
     expect(pending.some((j) => j.type === 'index-history')).toBe(true);
   });
@@ -117,7 +129,7 @@ describe('producers — history source flag', () => {
     installHistoryListeners(b as unknown as Parameters<typeof installHistoryListeners>[0]);
     const countBefore = (await jobs.pending()).length;
     await b._fire.visited({ url: 'https://blocked-history.com/', title: 'Blocked' });
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 100);
+    expect(b.alarms.create).not.toHaveBeenCalled();
     const countAfter = (await jobs.pending()).length;
     expect(countAfter).toBe(countBefore);
   });

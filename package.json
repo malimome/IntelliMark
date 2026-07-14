@@ -1,0 +1,40 @@
+{
+  "name": "intellimark",
+  "version": "2.0.0-dev.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=20 <21"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:chromium": "node build/esbuild.config.mjs chromium",
+    "build:firefox": "node build/esbuild.config.mjs firefox",
+    "build": "pnpm build:chromium && pnpm build:firefox",
+    "package": "node build/package.mjs all",
+    "check:size": "node build/check-sizes.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/adm-zip": "^0.5.8",
+    "@types/node": "^20.0.0",
+    "@types/webextension-polyfill": "^0.12.5",
+    "@vitest/coverage-v8": "^4.1.10",
+    "adm-zip": "^0.6.0",
+    "esbuild": "^0.28.1",
+    "eslint": "^10.7.0",
+    "fake-indexeddb": "^6.0.0",
+    "globals": "^17.7.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.64.0",
+    "vitest": "^4.1.10"
+  },
+  "dependencies": {
+    "@xenova/transformers": "^2.17.0",
+    "webextension-polyfill": "^0.12.0"
+  }
+}

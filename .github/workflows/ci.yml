@@ -1,0 +1,26 @@
+name: CI
+on:
+  push: { branches: ['**'] }
+  pull_request: { branches: ['**'] }
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.3 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm package
+      - run: pnpm check:size
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-zips
+          path: dist/*.zip

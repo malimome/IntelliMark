@@ -1,4 +1,17 @@
-# v2.0.0-beta.1 release checklist
+# Release checklist
+
+Manual promotion steps. No automated store credentials in CI.
+
+## v2.1.0-beta.1 (Phase 3)
+
+- [ ] Version bumped: `package.json` 2.1.0-beta.1, `manifests/chromium.json` 2.1.0/2.1.0-beta.1, `manifests/firefox.json` 2.1.0
+- [ ] Release notes written (`docs/release-notes/v2.1.0-beta.1.md`)
+- [ ] Test suite green (574 tests, all pass)
+- [ ] Bundle budget honored (background 61.3 KB, popup 23.4 KB, options 10.1 KB, snippet 14.4 KB)
+- [ ] E2E green: Chromium ✓, Firefox (E2E deferred to post-beta)
+- [ ] Schema migration tested: v1 → v2 by-itemId + by-canonicalUrl indices auto-create on open
+
+## v2.0.0-beta.1 (archived)
 
 Manual promotion steps. No automated store credentials in CI.
 

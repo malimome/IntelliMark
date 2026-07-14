@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "IntelliMark",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Intelligent search across bookmarks, open tabs, and history.",
   "browser_specific_settings": {
     "gecko": { "id": "intellimark@malimome.dev", "strict_min_version": "115.0" }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "IntelliMark",
-  "version": "2.1.0",
-  "version_name": "2.1.0-beta.1",
+  "version": "2.2.0",
+  "version_name": "2.2.0-beta.1",
   "description": "Intelligent search across bookmarks, open tabs, and history.",
   "action": {
     "default_popup": "ui/popup/index.html",

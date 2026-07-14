@@ -2,6 +2,17 @@
 
 Manual promotion steps. No automated store credentials in CI.
 
+## v2.2.0-beta.1 (Phase 4)
+
+- [x] Version bumped: `package.json` 2.2.0-beta.1, `manifests/chromium.json` 2.2.0/2.2.0-beta.1, `manifests/firefox.json` 2.2.0/2.2.0-beta.1
+- [x] CHANGELOG.md created with v2.2.0-beta.1 entry
+- [x] Release notes written (`docs/release-notes/v2.2.0-beta.1.md`)
+- [x] Test suite green (743 tests, all pass)
+- [x] Bundle budget honored (background 69.8 KB gz / 100 KB budget; popup 15.7 KB gz / 40 KB budget)
+- [ ] Tag + GitHub Release: `git tag v2.2.0-beta.1 && git push --tags` (manual — human step)
+- [ ] Attach chromium.zip and firefox.zip to GitHub Release; mark as pre-release
+- [ ] CWS + AMO upload (if distributing externally)
+
 ## v2.1.0-beta.1 (Phase 3)
 
 - [ ] Version bumped: `package.json` 2.1.0-beta.1, `manifests/chromium.json` 2.1.0/2.1.0-beta.1, `manifests/firefox.json` 2.1.0

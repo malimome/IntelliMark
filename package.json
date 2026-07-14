@@ -14,13 +14,16 @@
     "test:watch": "vitest",
     "build:chromium": "node build/esbuild.config.mjs chromium",
     "build:firefox": "node build/esbuild.config.mjs firefox",
-    "build": "pnpm build:chromium && pnpm build:firefox"
+    "build": "pnpm build:chromium && pnpm build:firefox",
+    "package": "node build/package.mjs all"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/adm-zip": "^0.5.8",
     "@types/node": "^20.0.0",
     "@types/webextension-polyfill": "^0.12.5",
     "@vitest/coverage-v8": "^4.1.10",
+    "adm-zip": "^0.6.0",
     "esbuild": "^0.28.1",
     "eslint": "^10.7.0",
     "globals": "^17.7.0",

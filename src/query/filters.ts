@@ -20,16 +20,20 @@ function parseDate(value: string): number | null {
   const mo = parseInt(m[2], 10);
   const d = parseInt(m[3], 10);
   if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  // Reject calendar-overflow dates (e.g. 2025-02-30) via round-trip check.
+  const ms = Date.UTC(y, mo - 1, d);
+  const check = new Date(ms);
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
   return y * 10000 + mo * 100 + d; // just for validation; caller picks epoch
 }
 
-// Valid hostname: labels of [a-z0-9-] separated by dots, at least one dot.
-const VALID_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+// Valid hostname: simple ASCII single- or multi-label host, no dot required (accepts localhost).
+const SIMPLE_HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 
 function parseSiteHost(value: string): string | null {
   try {
     const host = new URL('http://' + value).hostname.toLowerCase();
-    return VALID_HOST_RE.test(host) ? host : null;
+    return SIMPLE_HOST_RE.test(host) ? host : null;
   } catch {
     return null;
   }
@@ -112,24 +116,40 @@ export function parseFilters(rewritten: string, now?: number): ParsedFilters {
     remaining.push(tok);
   }
 
-  // Step 2: scan remaining (joined) for NL time phrase
-  // Build the joined string from remaining non-quoted tokens for scanning.
-  // We need to find the phrase in the joined string and strip it.
-  const joinedRemaining = remaining.join(' ');
-  let workingString = joinedRemaining;
+  // Step 2: scan UNQUOTED tokens only for NL time phrase.
+  // Replace quoted tokens with \x01N\x01 markers so their positions are
+  // preserved through the strip, then restore them afterwards.
+  const quotedCache: string[] = [];
+  const markedRemaining = remaining.map(tok => {
+    if (tok.startsWith('"')) {
+      const marker = `\x01${quotedCache.length}\x01`;
+      quotedCache.push(tok);
+      return marker;
+    }
+    return tok;
+  });
+  const markedJoined = markedRemaining.join(' ');
+  // Build the unquoted-only string for parseTimePhrase (markers excluded).
+  const unquotedJoined = markedRemaining.filter(t => !t.startsWith('\x01')).join(' ');
+  let workingMarked = markedJoined;
 
-  const timePhraseResult = parseTimePhrase(workingString, ts);
+  const timePhraseResult = parseTimePhrase(unquotedJoined, ts);
   if (timePhraseResult) {
     timePhrase = timePhraseResult.consumed;
     // Merge with explicit before/after: NL sets the base, explicit narrows.
     before = before !== undefined ? Math.min(before, timePhraseResult.to) : timePhraseResult.to;
     after = after !== undefined ? Math.max(after, timePhraseResult.from) : timePhraseResult.from;
-    // Strip the consumed phrase from the working string
-    workingString = workingString.replace(timePhraseResult.consumed, ' ').replace(/\s{2,}/g, ' ').trim();
+    // Strip the consumed phrase from the marked string (markers are unaffected).
+    workingMarked = markedJoined.replace(timePhraseResult.consumed, ' ').replace(/\s{2,}/g, ' ').trim();
   }
 
-  // Step 3: re-tokenise workingString and process remaining filter tokens
-  const afterTimeTokens = tokenise(workingString);
+  // Step 3: re-tokenise and restore quoted tokens from markers before filtering.
+  const afterTimeTokens = tokenise(workingMarked).map(tok => {
+    if (tok.startsWith('\x01') && tok.endsWith('\x01')) {
+      return quotedCache[parseInt(tok.slice(1, -1), 10)];
+    }
+    return tok;
+  });
 
   for (const tok of afterTimeTokens) {
     if (tok.startsWith('"')) {

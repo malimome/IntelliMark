@@ -238,4 +238,28 @@ describe('parseFilters', () => {
     expect(r.before).toBeLessThanOrEqual(after);
     expect(r.timePhrase).toBe('today');
   });
+
+  // ── Fix I1: quoted tokens opaque to NL time scan ──────────────────────────
+  it('quoted phrase containing time words is not consumed by NL time scan', () => {
+    const r = parseFilters('"last 7 days rocks" react', NOW);
+    expect(r.text).toContain('"last 7 days rocks"');
+    expect(r.text).toContain('react');
+    expect(r.before).toBeUndefined();
+    expect(r.after).toBeUndefined();
+    expect(r.timePhrase).toBeUndefined();
+  });
+
+  // ── Fix I2: single-label host (localhost) accepted by site: ───────────────
+  it('site:localhost is accepted as a single-label host', () => {
+    const r = parseFilters('site:localhost react', NOW);
+    expect(r.site).toEqual(['localhost']);
+    expect(r.text).toBe('react');
+  });
+
+  // ── Fix M3: calendar-overflow date rejected ────────────────────────────────
+  it('calendar-overflow date before:2025-02-30 leaves token in text', () => {
+    const r = parseFilters('before:2025-02-30 react', NOW);
+    expect(r.before).toBeUndefined();
+    expect(r.text).toContain('before:2025-02-30');
+  });
 });

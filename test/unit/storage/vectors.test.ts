@@ -23,4 +23,18 @@ describe('vectors.getOrPut', () => {
     const row = await vectors.get('h1');
     expect(row?.modelId).toBe('test-model');
   });
+
+  it('overwrites and returns reused:false when modelId differs', async () => {
+    const v1 = new Float32Array([1, 0, 0]);
+    const v2 = new Float32Array([0, 1, 0]);
+    await vectors.getOrPut('h-mismatch', v1, 1, 'local:M1');
+    const result = await vectors.getOrPut('h-mismatch', v2, 1, 'remote:X');
+    expect(result.reused).toBe(false);
+    const row = await vectors.get('h-mismatch');
+    expect(row?.modelId).toBe('remote:X');
+    // Verify the vector was actually updated (decoded values match v2)
+    const decoded = (await import('../../../src/storage/vectors.js')).decodeFp16(row!.bytes);
+    expect(decoded[0]).toBeCloseTo(0, 1);
+    expect(decoded[1]).toBeCloseTo(1, 1);
+  });
 });

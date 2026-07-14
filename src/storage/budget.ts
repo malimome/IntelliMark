@@ -1,5 +1,6 @@
 import { items } from './items.js';
 import { vectors } from './vectors.js';
+import { snippets } from './snippets.js';
 import { STORAGE_BUDGET_BYTES, EVICT_WEIGHTS } from '../shared/config.js';
 import type { Item } from '../shared/item-types.js';
 
@@ -47,6 +48,18 @@ async function sweep(opts: SweepOptions = {}): Promise<SweepReport> {
   // Orphan vectors / snippets
   const surviving = await items.query({});
   const usedVectorHashes = new Set(surviving.map((r) => r.vectorHash).filter(Boolean) as string[]);
+
+  // Include snippet-chunk vectorHashes for surviving items so they are not
+  // incorrectly treated as orphans and deleted.
+  for (const item of surviving) {
+    const snippet = await snippets.getByItemId(item.id);
+    if (snippet) {
+      for (const chunk of snippet.chunks) {
+        if (chunk.vectorHash) usedVectorHashes.add(chunk.vectorHash);
+      }
+    }
+  }
+
   const vecHashes = await vectors.listHashes();
   let deletedVectors = 0;
   for (const h of vecHashes) {

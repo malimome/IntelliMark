@@ -1,6 +1,8 @@
 import { openDb } from './db.js';
 import type { Job, JobType, JobStatus } from '../shared/job-types.js';
 
+export const MAX_ATTEMPTS = 5;
+
 export type JobInput = { type: JobType; payload: unknown; nextRunAt?: number };
 
 async function enqueue(input: JobInput): Promise<string> {
@@ -102,11 +104,17 @@ async function fail(id: string, err: string, backoffMs: number): Promise<void> {
     req.onsuccess = () => {
       const row = req.result as Job | undefined;
       if (!row) { reject(new Error(`job ${id} not found`)); tx.abort(); return; }
-      row.status = 'pending';
       row.lastError = err;
-      row.leaseHolder = undefined;
-      row.leaseExpiresAt = undefined;
-      row.nextRunAt = Date.now() + backoffMs;
+      if (row.attempts >= MAX_ATTEMPTS) {
+        row.status = 'failed';
+        row.leaseHolder = undefined;
+        row.leaseExpiresAt = undefined;
+      } else {
+        row.status = 'pending';
+        row.leaseHolder = undefined;
+        row.leaseExpiresAt = undefined;
+        row.nextRunAt = Date.now() + backoffMs;
+      }
       store.put(row);
     };
     tx.oncomplete = () => resolve();

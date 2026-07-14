@@ -1,4 +1,5 @@
 import { openDb } from './db.js';
+import { log } from '../shared/log.js';
 
 export type VectorRow = {
   hash: string;
@@ -68,7 +69,14 @@ async function getOrPut(
   modelId: string,
 ): Promise<{ hash: string; reused: boolean }> {
   const existing = await get(hash);
-  if (existing) return { hash, reused: true };
+  if (existing) {
+    if (existing.modelId === modelId) return { hash, reused: true };
+    log.warn('[vectors] modelId mismatch — overwriting', {
+      hash,
+      stored: existing.modelId,
+      caller: modelId,
+    });
+  }
   const bytes = encodeFp16(vec);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {

@@ -122,7 +122,7 @@ describe('snippets store', () => {
     expect(await snippets.getByHash('deadbeef')).toBeUndefined();
   });
 
-  it('getByItemId returns matching row via cursor scan', async () => {
+  it('getByItemId returns matching row via index lookup', async () => {
     const row1 = await makeRow({ itemId: 'item-A', canonicalUrl: 'https://a.com' });
     const row2 = await makeRow({ itemId: 'item-B', canonicalUrl: 'https://b.com' });
     await snippets.upsert(row1);
@@ -131,6 +131,24 @@ describe('snippets store', () => {
     expect(found?.hash).toBe(row1.hash);
     expect(await snippets.getByItemId('item-B')).toMatchObject({ itemId: 'item-B' });
     expect(await snippets.getByItemId('item-MISSING')).toBeUndefined();
+  });
+
+  it('getByItemId works correctly after multiple upserts', async () => {
+    const row = await makeRow({ itemId: 'multi-upsert', canonicalUrl: 'https://multi.com' });
+    await snippets.upsert(row);
+    await snippets.upsert({ ...row, status: 'stale' as const, updatedAt: 5000 });
+    await snippets.upsert({ ...row, status: 'ok' as const, updatedAt: 9000 });
+    const found = await snippets.getByItemId('multi-upsert');
+    expect(found?.itemId).toBe('multi-upsert');
+    expect(found?.updatedAt).toBe(9000);
+  });
+
+  it('getByCanonicalUrl returns matching row', async () => {
+    const row = await makeRow({ itemId: 'cu-item', canonicalUrl: 'https://canonical.com/test' });
+    await snippets.upsert(row);
+    const found = await snippets.getByCanonicalUrl('https://canonical.com/test');
+    expect(found?.hash).toBe(row.hash);
+    expect(await snippets.getByCanonicalUrl('https://canonical.com/missing')).toBeUndefined();
   });
 
   it('deleteByItemId removes only the target row', async () => {

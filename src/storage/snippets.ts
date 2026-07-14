@@ -1,6 +1,3 @@
-// NOTE: getByItemId / deleteByItemId use a cursor scan on the snippets store.
-// Adding a by-itemId index deferred until schema v2 in T13 if needed.
-
 import { openDb } from './db.js';
 
 // Re-exported for handlers.ts backward compat (used by 'snippet-opportunistic' etc.)
@@ -86,21 +83,13 @@ async function getByHash(hash: string): Promise<SnippetRow | undefined> {
   });
 }
 
-/** Cursor scan — O(n); by-itemId index deferred to T13. */
+/** Uses by-itemId index for O(1) lookup. */
 async function getByItemId(itemId: string): Promise<SnippetRow | undefined> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('snippets', 'readonly');
-    const req = tx.objectStore('snippets').openCursor();
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) { resolve(undefined); return; }
-      if ((cursor.value as SnippetRow).itemId === itemId) {
-        resolve(cursor.value as SnippetRow);
-      } else {
-        cursor.continue();
-      }
-    };
+    const req = tx.objectStore('snippets').index('by-itemId').get(itemId);
+    req.onsuccess = () => resolve(req.result as SnippetRow | undefined);
     req.onerror = () => reject(req.error);
   });
 }
@@ -115,17 +104,27 @@ async function getAll(): Promise<SnippetRow[]> {
   });
 }
 
-/** Cursor scan — O(n); by-itemId index deferred to T13. */
+/** Uses by-canonicalUrl index for O(1) lookup. */
+async function getByCanonicalUrl(url: string): Promise<SnippetRow | undefined> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('snippets', 'readonly');
+    const req = tx.objectStore('snippets').index('by-canonicalUrl').get(url);
+    req.onsuccess = () => resolve(req.result as SnippetRow | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Uses by-itemId index cursor to delete all matching rows. */
 async function deleteByItemId(itemId: string): Promise<void> {
   const db = await openDb();
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction('snippets', 'readwrite');
-    const store = tx.objectStore('snippets');
-    const req = store.openCursor();
+    const req = tx.objectStore('snippets').index('by-itemId').openCursor(IDBKeyRange.only(itemId));
     req.onsuccess = () => {
       const cursor = req.result;
       if (!cursor) return;
-      if ((cursor.value as SnippetRow).itemId === itemId) cursor.delete();
+      cursor.delete();
       cursor.continue();
     };
     req.onerror = () => reject(req.error);
@@ -154,4 +153,4 @@ async function clear(): Promise<void> {
   });
 }
 
-export const snippets = { upsert, getByHash, getByItemId, getAll, deleteByItemId, count, clear };
+export const snippets = { upsert, getByHash, getByItemId, getByCanonicalUrl, getAll, deleteByItemId, count, clear };

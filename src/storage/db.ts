@@ -1,5 +1,5 @@
 export const DB_NAME = 'intellimark';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type OpenDbOptions = {
   onUpgrade?: (db: IDBDatabase, oldVersion: number, newVersion: number) => void;
@@ -13,6 +13,7 @@ export function openDb(opts: OpenDbOptions = {}): Promise<IDBDatabase> {
       const oldVersion = event.oldVersion ?? 0;
       const newVersion = event.newVersion ?? SCHEMA_VERSION;
       if (oldVersion < 1) createV1Schema(db);
+      if (oldVersion < 2) upgradeToV2(db, req.transaction!);
       opts.onUpgrade?.(db, oldVersion, newVersion);
     };
     req.onsuccess = () => resolve(req.result);
@@ -38,4 +39,10 @@ function createV1Schema(db: IDBDatabase): void {
 
   db.createObjectStore('lex', { keyPath: 'key' });
   db.createObjectStore('meta', { keyPath: 'key' });
+}
+
+function upgradeToV2(db: IDBDatabase, tx: IDBTransaction): void {
+  const snippets = tx.objectStore('snippets');
+  if (!snippets.indexNames.contains('by-itemId')) snippets.createIndex('by-itemId', 'itemId');
+  if (!snippets.indexNames.contains('by-canonicalUrl')) snippets.createIndex('by-canonicalUrl', 'canonicalUrl');
 }

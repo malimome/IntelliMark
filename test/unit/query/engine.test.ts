@@ -1,0 +1,238 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { items } from '../../../src/storage/items.js';
+import { createLex } from '../../../src/query/lex.js';
+import { initEngine, search, __test__ } from '../../../src/query/engine.js';
+import type { Item } from '../../../src/shared/item-types.js';
+import type { DotFn } from '../../../src/query/dot-wasm.js';
+
+// ─── mock router ─────────────────────────────────────────────────────────────
+
+vi.mock('../../../src/models/router.js', () => ({
+  embedQuery: vi.fn().mockResolvedValue(new Float32Array(4).fill(0.5)),
+  embedIndex: vi.fn().mockResolvedValue([]),
+}));
+
+// Import the mocked module so tests can control the mock
+import { embedQuery as mockEmbedQuery } from '../../../src/models/router.js';
+
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+let _seq = 0;
+function makeItem(
+  overrides: Partial<Item> & { id: string; source: Item['source'] },
+): Omit<Item, 'canonicalUrl' | 'domain'> {
+  _seq++;
+  return {
+    url: `https://item${_seq}.example.com/page`,
+    title: `Item ${overrides.id}`,
+    createdAt: Date.now(),
+    visitCount: 1,
+    ...overrides,
+  };
+}
+
+/** Identity dot product — keeps tests deterministic without WASM. */
+const realDot: DotFn = (a, b) => {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+};
+
+/**
+ * Seeds the five canonical items and adds them to lex.
+ * Returns the persisted items and the lex index.
+ */
+async function seedFive() {
+  const now = Date.now();
+  const lex = createLex();
+
+  const js = await items.upsert(makeItem({
+    id: 'js-1', source: 'bookmark',
+    url: 'https://javascript.info/',
+    title: 'JavaScript — The Modern Tutorial',
+    createdAt: now, lastVisitAt: now,
+  }));
+  const py = await items.upsert(makeItem({
+    id: 'py-1', source: 'history',
+    url: 'https://docs.python.org/',
+    title: 'Python Documentation',
+    createdAt: now, lastVisitAt: now,
+  }));
+  const ts = await items.upsert(makeItem({
+    id: 'ts-1', source: 'tab',
+    url: 'https://www.typescriptlang.org/',
+    title: 'TypeScript — JavaScript With Syntax For Types',
+    createdAt: now, lastVisitAt: now,
+  }));
+  const rs = await items.upsert(makeItem({
+    id: 'rs-1', source: 'bookmark',
+    url: 'https://www.rust-lang.org/',
+    title: 'Rust Programming Language',
+    createdAt: now, lastVisitAt: now,
+  }));
+  const go = await items.upsert(makeItem({
+    id: 'go-1', source: 'history',
+    url: 'https://go.dev/',
+    title: 'Go — Build Simple Reliable Software',
+    createdAt: now, lastVisitAt: now,
+  }));
+
+  for (const it of [js, py, ts, rs, go]) {
+    lex.add({ id: it.id, title: it.title, url: it.url });
+  }
+
+  return { js, py, ts, rs, go, lex };
+}
+
+// ─── tests ────────────────────────────────────────────────────────────────────
+
+describe('engine', () => {
+  beforeEach(() => {
+    __test__.reset();
+    vi.mocked(mockEmbedQuery).mockResolvedValue(new Float32Array(4).fill(0.5));
+    _seq = 0;
+  });
+
+  // ── 1. not initialised ────────────────────────────────────────────────────
+  it('throws if initEngine not called before search', async () => {
+    await expect(search('typescript')).rejects.toThrow('engine not initialised');
+  });
+
+  // ── 2. end-to-end ordering ────────────────────────────────────────────────
+  it('returns results ordered by score desc; TypeScript item ranks first for "typescript" query', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    const { results, trace } = await search('typescript');
+
+    expect(results.length).toBeGreaterThan(0);
+    // TypeScript item should rank first — it has lex hit + title_prefix
+    expect(results[0].id).toBe('ts-1');
+    // Scores must be descending
+    for (let i = 1; i < results.length; i++) {
+      expect(results[i - 1].score).toBeGreaterThanOrEqual(results[i].score);
+    }
+    expect(trace.candidateCount).toBeGreaterThan(0);
+    expect(trace.scored).toBeGreaterThan(0);
+    expect(trace.kept).toBe(results.length);
+  });
+
+  // ── 3. abort at entry ─────────────────────────────────────────────────────
+  it('throws AbortError immediately when signal is already aborted', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    const ctrl = new AbortController();
+    ctrl.abort();
+
+    const err = await search('typescript', { signal: ctrl.signal }).catch(e => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect(err.name).toBe('AbortError');
+  });
+
+  // ── 4. abort mid-search ───────────────────────────────────────────────────
+  it('throws AbortError when signal is aborted inside embedQuery', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    const ctrl = new AbortController();
+
+    // Abort inside the embedQuery mock (fires between getCandidates and score)
+    vi.mocked(mockEmbedQuery).mockImplementation(async () => {
+      ctrl.abort();
+      return new Float32Array(4).fill(0.5);
+    });
+
+    const err = await search('typescript', { signal: ctrl.signal }).catch(e => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect(err.name).toBe('AbortError');
+  });
+
+  // ── 5. dedup keeps higher-scoring copy ────────────────────────────────────
+  it('dedup by canonicalUrl keeps only the highest-scoring copy', async () => {
+    const lex = createLex();
+    const now = Date.now();
+
+    // Two items with the same canonicalUrl (both resolve to example.com/page)
+    const itemA = await items.upsert({
+      id: 'dup-a',
+      source: 'bookmark',
+      url: 'https://example.com/page',
+      title: 'TypeScript Duplicate A',
+      createdAt: now, lastVisitAt: now, visitCount: 5,
+    });
+    const itemB = await items.upsert({
+      id: 'dup-b',
+      source: 'history',
+      url: 'https://example.com/page',  // same canonical URL
+      title: 'TypeScript Duplicate B',
+      createdAt: now, lastVisitAt: now, visitCount: 1,
+    });
+
+    lex.add({ id: itemA.id, title: itemA.title, url: itemA.url });
+    lex.add({ id: itemB.id, title: itemB.title, url: itemB.url });
+
+    // Dot mock: return higher semantic score for dup-a (bookmark → source weight also higher)
+    const dotMock: DotFn = () => {
+      // Return a fixed value; source weight differentiates bookmark vs history
+      return 0.5;
+    };
+
+    initEngine({ lex, dot: dotMock });
+
+    const { results } = await search('typescript');
+
+    // Only one result for the shared canonicalUrl
+    const duped = results.filter(r => r.canonicalUrl === itemA.canonicalUrl);
+    expect(duped.length).toBe(1);
+    // The bookmark (dup-a) scores higher than history (dup-b)
+    expect(duped[0].id).toBe('dup-a');
+  });
+
+  // ── 6. below floor → empty results ────────────────────────────────────────
+  it('returns empty results for gibberish query with no lex matches', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    // Pure gibberish that won't match any lex entry → getCandidates returns []
+    const { results, trace } = await search('xyzzyqqqnonsense999blorp');
+
+    expect(results).toEqual([]);
+    expect(trace.candidateCount).toBe(0);
+    expect(trace.scored).toBe(0);
+    expect(trace.kept).toBe(0);
+  });
+
+  // ── 7. trace.ms is populated ──────────────────────────────────────────────
+  it('trace.ms is a non-negative number', async () => {
+    const { lex } = await seedFive();
+    initEngine({ lex, dot: realDot });
+
+    const { trace } = await search('typescript');
+
+    expect(typeof trace.ms).toBe('number');
+    expect(trace.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  // ── 8. matchedFactors lists factors above SCORE_FLOOR/2 ──────────────────
+  it('matchedFactors lists factor names with value >= SCORE_FLOOR/2', async () => {
+    const { lex } = await seedFive();
+    vi.mocked(mockEmbedQuery).mockResolvedValue(new Float32Array(4).fill(0.5));
+
+    initEngine({ lex, dot: realDot });
+
+    const { results } = await search('typescript');
+
+    expect(results.length).toBeGreaterThan(0);
+    const top = results[0]; // TypeScript item
+
+    // lex and recency should definitely be above threshold for a fresh, matched item
+    expect(top.matchedFactors).toContain('lex');
+    expect(top.matchedFactors).toContain('recency');
+    // All factor names in matchedFactors must be valid
+    const validNames = ['semantic', 'lex', 'title_prefix', 'source', 'recency', 'domain_boost'];
+    for (const f of top.matchedFactors) {
+      expect(validNames).toContain(f);
+    }
+  });
+});

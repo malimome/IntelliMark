@@ -29,6 +29,22 @@ mountIntelligence(document.querySelector('.intelligence-mount')!, rpc);
 const sections = document.querySelectorAll<HTMLElement>('section[id]');
 const links = document.querySelectorAll<HTMLAnchorElement>('#sidebar a');
 
+// Chrome embeds the options page inside chrome://extensions as an iframe when
+// options_ui.open_in_tab is false; hash navigation is unreliable there. Handle
+// clicks explicitly so the nav works in both embedded and stand-alone modes.
+for (const link of links) {
+  link.addEventListener('click', (ev) => {
+    const href = link.getAttribute('href') ?? '';
+    if (!href.startsWith('#')) return;
+    const id = href.slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+    ev.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    history.replaceState(null, '', href);
+  });
+}
+
 function updateActiveLink(): void {
   let current = '';
   for (const section of sections) {

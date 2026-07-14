@@ -16,88 +16,109 @@ export function mountIndexing(root: HTMLElement, deps: StepDeps): StepMounted {
     }
   }
 
-  (async () => {
-    const count = await deps.rpc('wizard-bookmark-count');
+  function renderFallback(err: unknown) {
     if (aborted) return;
-
-    const estimateText = count > 0
-      ? `<p>Estimated time to index: ~${Math.ceil((count / 8) * 0.4)}s</p>`
-      : '<p>Ready to index your library.</p>';
-
+    console.error('[indexing] RPC error during mount:', err);
     root.innerHTML = `
       <h1>Index Your Library</h1>
-      ${estimateText}
-      <p class="note">Content capture is available later in Options.</p>
+      <p class="error">Something went wrong. Please retry or skip for now.</p>
       <div class="step-actions">
-        <button class="primary" id="indexing-start">Start indexing</button>
-        <button class="secondary" id="indexing-skip">Skip</button>
+        <button class="primary" id="indexing-retry">Retry</button>
+        <button class="secondary" id="indexing-skip-error">Skip</button>
       </div>
-      <p class="progress-status" id="indexing-progress"></p>
     `;
+    root.querySelector('#indexing-retry')?.addEventListener('click', () => loadAndRender());
+    root.querySelector('#indexing-skip-error')?.addEventListener('click', () => {
+      (deps.onSkip ?? deps.onNext)();
+    });
+  }
 
-    const startBtn = root.querySelector<HTMLButtonElement>('#indexing-start')!;
-    const skipBtn = root.querySelector<HTMLButtonElement>('#indexing-skip')!;
-    const progressEl = root.querySelector<HTMLElement>('#indexing-progress')!;
-
-    const onSkip = () => {
-      clearPoll();
-      deps.onSkip?.();
-    };
-
-    const onStart = async () => {
-      startBtn.disabled = true;
-      skipBtn.disabled = true;
-      progressEl.textContent = 'Starting…';
-
-      await deps.rpc('wizard-start-index');
+  function loadAndRender() {
+    (async () => {
+      const count = await deps.rpc('wizard-bookmark-count');
       if (aborted) return;
 
-      let prevCount = -1;
-      let stablePolls = 0;
-      let continueBtn: HTMLButtonElement | null = null;
+      const estimateText = count > 0
+        ? `<p>Estimated time to index: ~${Math.ceil((count / 8) * 0.4)}s</p>`
+        : '<p>Ready to index your library.</p>';
 
-      const showContinue = () => {
-        if (continueBtn) return;
-        continueBtn = document.createElement('button');
-        continueBtn.className = 'primary';
-        continueBtn.textContent = 'Continue';
-        continueBtn.addEventListener('click', () => {
-          clearPoll();
-          deps.onNext();
-        });
-        root.querySelector('.step-actions')?.appendChild(continueBtn);
+      root.innerHTML = `
+        <h1>Index Your Library</h1>
+        ${estimateText}
+        <p class="note">Content capture is available later in Options.</p>
+        <div class="step-actions">
+          <button class="primary" id="indexing-start">Start indexing</button>
+          <button class="secondary" id="indexing-skip">Skip</button>
+        </div>
+        <p class="progress-status" id="indexing-progress"></p>
+      `;
+
+      const startBtn = root.querySelector<HTMLButtonElement>('#indexing-start')!;
+      const skipBtn = root.querySelector<HTMLButtonElement>('#indexing-skip')!;
+      const progressEl = root.querySelector<HTMLElement>('#indexing-progress')!;
+
+      const onSkip = () => {
+        clearPoll();
+        deps.onSkip?.();
       };
 
-      // Always show "Continue anyway" after 2s
-      setTimeout(() => {
-        if (!aborted) showContinue();
-      }, CONTINUE_ALWAYS_AFTER_MS);
+      const onStart = async () => {
+        startBtn.disabled = true;
+        skipBtn.disabled = true;
+        progressEl.textContent = 'Starting…';
 
-      // Auto-enable continue after 5s
-      setTimeout(() => {
-        if (!aborted) showContinue();
-      }, CONTINUE_AFTER_MS);
+        await deps.rpc('wizard-start-index');
+        if (aborted) return;
 
-      pollId = setInterval(async () => {
-        if (aborted) { clearPoll(); return; }
-        const domains = await deps.rpc('top-domains', TOP_DOMAINS_N);
-        if (aborted) { clearPoll(); return; }
-        const n = domains.length;
-        progressEl.textContent = `Progress: ${n} domain${n !== 1 ? 's' : ''} indexed…`;
+        let prevCount = -1;
+        let stablePolls = 0;
+        let continueBtn: HTMLButtonElement | null = null;
 
-        if (n === prevCount) {
-          stablePolls++;
-          if (stablePolls >= 2) { clearPoll(); showContinue(); }
-        } else {
-          stablePolls = 0;
-          prevCount = n;
-        }
-      }, POLL_INTERVAL_MS);
-    };
+        const showContinue = () => {
+          if (continueBtn) return;
+          continueBtn = document.createElement('button');
+          continueBtn.className = 'primary';
+          continueBtn.textContent = 'Continue';
+          continueBtn.addEventListener('click', () => {
+            clearPoll();
+            deps.onNext();
+          });
+          root.querySelector('.step-actions')?.appendChild(continueBtn);
+        };
 
-    startBtn.addEventListener('click', onStart);
-    skipBtn.addEventListener('click', onSkip);
-  })();
+        // Always show "Continue anyway" after 2s
+        setTimeout(() => {
+          if (!aborted) showContinue();
+        }, CONTINUE_ALWAYS_AFTER_MS);
+
+        // Auto-enable continue after 5s
+        setTimeout(() => {
+          if (!aborted) showContinue();
+        }, CONTINUE_AFTER_MS);
+
+        pollId = setInterval(async () => {
+          if (aborted) { clearPoll(); return; }
+          const domains = await deps.rpc('top-domains', TOP_DOMAINS_N);
+          if (aborted) { clearPoll(); return; }
+          const n = domains.length;
+          progressEl.textContent = `Progress: ${n} domain${n !== 1 ? 's' : ''} indexed…`;
+
+          if (n === prevCount) {
+            stablePolls++;
+            if (stablePolls >= 2) { clearPoll(); showContinue(); }
+          } else {
+            stablePolls = 0;
+            prevCount = n;
+          }
+        }, POLL_INTERVAL_MS);
+      };
+
+      startBtn.addEventListener('click', onStart);
+      skipBtn.addEventListener('click', onSkip);
+    })().catch(renderFallback);
+  }
+
+  loadAndRender();
 
   return {
     unmount() {

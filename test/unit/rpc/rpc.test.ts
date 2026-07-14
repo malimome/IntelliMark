@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // Build fake browser.runtime for both sides.
 type Listener = (msg: unknown, sender: unknown, sendResponse: (r: unknown) => void) => boolean | void | Promise<void>;
@@ -29,7 +29,7 @@ function makeFakeBrowser() {
 const fake = makeFakeBrowser();
 vi.mock('../../../src/platform/index.js', () => ({ browser: fake }));
 
-const { registerHandler, startRpcServer } = await import('../../../src/background/rpc.js');
+const { registerHandler, startRpcServer, setReadyBarrier } = await import('../../../src/background/rpc.js');
 const { rpc } = await import('../../../src/ui/shared/rpc.js');
 
 describe('rpc round-trip', () => {
@@ -48,5 +48,35 @@ describe('rpc round-trip', () => {
   it('rejects with unknown method for unregistered handlers', async () => {
     startRpcServer();
     await expect(rpc<void>('does-not-exist')).rejects.toThrow('unknown method');
+  });
+});
+
+describe('rpc ready barrier', () => {
+  afterEach(() => {
+    // Reset to a resolved barrier so state doesn't leak into other tests.
+    setReadyBarrier(Promise.resolve());
+  });
+
+  it('dispatches are deferred until the barrier resolves', async () => {
+    let dispatched = false;
+    let resolveBarrier!: () => void;
+    const barrier = new Promise<void>(res => { resolveBarrier = res; });
+
+    setReadyBarrier(barrier);
+    registerHandler('barrier-method', async () => { dispatched = true; return 'ok'; });
+
+    const rpcPromise = rpc<string>('barrier-method');
+
+    // Synchronous check: handler must not run while barrier is still pending.
+    expect(dispatched).toBe(false);
+
+    // Unblock the barrier; dispatch becomes a microtask and runs before any
+    // setTimeout macrotask, so the fake sendMessage captures the response.
+    resolveBarrier();
+
+    const result = await rpcPromise;
+
+    expect(dispatched).toBe(true);
+    expect(result).toBe('ok');
   });
 });

@@ -58,6 +58,7 @@ export async function buildFor(browserId) {
       __MODEL_ID__: JSON.stringify('Xenova/all-MiniLM-L6-v2'),
       __E2E__: JSON.stringify(isE2E),
     },
+    minifySyntax: true,
     logLevel: 'info',
     // node:fs/promises is used only in the file:// test-fallback path in dot-wasm.ts;
     // mark it external so the browser bundle builds cleanly (the branch never runs in an extension).

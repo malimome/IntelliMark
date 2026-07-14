@@ -7,7 +7,7 @@ Manual promotion steps. No automated store credentials in CI.
 - [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm test:eval`
 - [ ] `pnpm build && pnpm package && pnpm check:size`
 - [ ] `pnpm test:e2e:chromium` locally (CI covers this too)
-- [ ] Verify `package.json`, `manifests/chromium.json`, and `manifests/firefox.json` all show version `2.0.0-beta.1`
+- [ ] Verify `package.json` shows `2.0.0-beta.1`, `manifests/chromium.json` shows `version: 2.0.0` with `version_name: 2.0.0-beta.1`, and `manifests/firefox.json` shows `version: 2.0.0` (AMO conveys beta status via listing metadata rather than the manifest)
 - [ ] Verify `docs/release-notes/v2.0.0-beta.1.md` exists and reads correctly
 - [ ] Sanity install: unpack `dist/chromium.zip` into a clean Chrome profile, run the onboarding wizard, run one query
 - [ ] Same for Firefox via about:debugging

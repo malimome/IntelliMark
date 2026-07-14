@@ -1,6 +1,6 @@
 import { browser } from '../platform/index.js';
 import { log } from '../shared/log.js';
-import { registerHandler, startRpcServer } from './rpc.js';
+import { registerHandler, startRpcServer, setReadyBarrier } from './rpc.js';
 import { installBookmarksListeners } from '../indexer/producers/bookmarks.js';
 import { installHistoryListeners } from '../indexer/producers/history.js';
 import { installTabsListeners } from '../indexer/producers/tabs.js';
@@ -41,6 +41,7 @@ async function bootstrap(): Promise<void> {
   try {
     registerHandler('ping', async () => 'pong');
     registerDebugHandlers(registerHandler);
+    setReadyBarrier(ready);
     startRpcServer();
 
     installBookmarksListeners();
@@ -103,7 +104,7 @@ async function bootstrap(): Promise<void> {
 
     // E2E-only test seeding RPC — stripped from production bundles via tree-shaking
     // when __E2E__ is false (esbuild dead-code elimination).
-    if (typeof __E2E__ !== 'undefined' && __E2E__) {
+    if (__E2E__) {
       registerHandler('e2e-seed', async () => {
         const { items } = await import('../storage/items.js');
         const { E2E_SEED_ITEMS } = await import('../e2e/seed-data.js');

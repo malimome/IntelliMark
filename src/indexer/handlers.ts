@@ -33,10 +33,6 @@ export function getSharedLex(): LexIndex | undefined {
   return sharedLex;
 }
 
-export function resetLex(): void {
-  if (sharedLex) sharedLex.clear();
-}
-
 async function hashString(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest('SHA-256', bytes);

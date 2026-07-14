@@ -110,4 +110,60 @@ describe('indexing step', () => {
     const callsAfter = vi.mocked(rpc).mock.calls.filter(([m]) => m === 'top-domains').length;
     expect(callsAfter).toBe(callsBefore);
   });
+
+  it('renders fallback UI with Retry and Skip when wizard-bookmark-count rejects', async () => {
+    const rpc = makeRpc({ 'wizard-bookmark-count': async () => { throw new Error('rpc error'); } });
+    const root = document.createElement('div');
+    const { deps } = makeDeps(rpc);
+    mountIndexing(root, deps);
+
+    await flush();
+
+    expect(root.querySelector('#indexing-retry')).not.toBeNull();
+    expect(root.querySelector('#indexing-skip-error')).not.toBeNull();
+  });
+
+  it('Retry in fallback re-fetches and renders normal UI on success', async () => {
+    let calls = 0;
+    const rpc = makeRpc({
+      'wizard-bookmark-count': async () => {
+        calls++;
+        if (calls === 1) throw new Error('first call fails');
+        return 8;
+      },
+    });
+    const root = document.createElement('div');
+    const { deps } = makeDeps(rpc);
+    mountIndexing(root, deps);
+
+    await flush();
+
+    // Fallback rendered
+    expect(root.querySelector('#indexing-retry')).not.toBeNull();
+
+    // Click Retry
+    root.querySelector<HTMLButtonElement>('#indexing-retry')!.click();
+    await flush();
+
+    // Normal UI should now be visible
+    expect(root.querySelector('#indexing-start')).not.toBeNull();
+    expect(root.querySelector('#indexing-skip')).not.toBeNull();
+    expect(root.querySelector('#indexing-retry')).toBeNull();
+  });
+
+  it('Skip in fallback calls onSkip or onNext', async () => {
+    const rpc = makeRpc({ 'wizard-bookmark-count': async () => { throw new Error('fail'); } });
+    const root = document.createElement('div');
+    const { deps, onNext, onSkip } = makeDeps(rpc);
+    mountIndexing(root, deps);
+
+    await flush();
+
+    root.querySelector<HTMLButtonElement>('#indexing-skip-error')!.click();
+
+    // onSkip is defined in makeDeps, so it should be called
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // onSkip in makeDeps calls onNext
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
 });

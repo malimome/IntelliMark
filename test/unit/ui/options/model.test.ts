@@ -1,6 +1,18 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('../../../../src/platform/index.js', () => ({
+  browser: {
+    storage: {
+      local: {
+        get: vi.fn().mockResolvedValue({}),
+        set: vi.fn().mockResolvedValue(undefined),
+      },
+    },
+  },
+}));
 import { mountModel } from '../../../../src/ui/options/sections/model.js';
+import { KEY_PLACEHOLDER } from '../../../../src/storage/settings-secret.js';
 import type { RpcMethodMap } from '../../../../src/shared/rpc-protocol.js';
 import { PROVIDER_PRESETS } from '../../../../src/models/remote.js';
 
@@ -310,6 +322,66 @@ describe('model section', () => {
     await flush();
 
     expect(saveBtn.disabled).toBe(true);
+  });
+
+  // ── E2: placeholder guard ──────────────────────────────────────────────────
+
+  it('save button does NOT call remote-key-set when key input equals KEY_PLACEHOLDER', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc({ remoteEnabled: true });
+    mountModel(root, rpc);
+    await flush();
+
+    const apiKeyInput = root.querySelector<HTMLInputElement>('[data-role="apiKey"]')!;
+    const saveBtn = root.querySelector<HTMLButtonElement>('[data-role="save"]')!;
+
+    // Simulate user re-typing the placeholder bullets.
+    apiKeyInput.value = KEY_PLACEHOLDER;
+    saveBtn.click();
+    await flush();
+
+    expect(calls.some(([m]) => m === 'remote-key-set')).toBe(false);
+  });
+
+  it('save button does NOT call remote-key-set when key input is whitespace only', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc({ remoteEnabled: true });
+    mountModel(root, rpc);
+    await flush();
+
+    const apiKeyInput = root.querySelector<HTMLInputElement>('[data-role="apiKey"]')!;
+    const saveBtn = root.querySelector<HTMLButtonElement>('[data-role="save"]')!;
+
+    apiKeyInput.value = '   ';
+    saveBtn.click();
+    await flush();
+
+    expect(calls.some(([m]) => m === 'remote-key-set')).toBe(false);
+  });
+
+  // ── E3: toggle failure reverts checkbox and shows error ────────────────────
+
+  it('enable-remote toggle: RPC failure reverts checkbox and shows inline error', async () => {
+    const root = document.createElement('div');
+    const rpc = vi.fn(async (method: string) => {
+      if (method === 'feature-flag-get') return false;
+      if (method === 'remote-config-get') return null;
+      if (method === 'feature-flag-set') throw new Error('RPC failed');
+      return undefined;
+    }) as unknown as RpcClient;
+    mountModel(root, rpc);
+    await flush();
+
+    const enableCb = root.querySelector<HTMLInputElement>('[data-role="remote-enable"]')!;
+    expect(enableCb.checked).toBe(false);
+
+    enableCb.checked = true;
+    enableCb.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+
+    expect(enableCb.checked).toBe(false);
+    const errorEl = root.querySelector<HTMLElement>('[data-role="toggle-error"]')!;
+    expect(errorEl.textContent).toMatch(/Failed/i);
   });
 });
 

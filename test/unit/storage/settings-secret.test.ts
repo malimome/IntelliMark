@@ -28,6 +28,7 @@ import {
   getRemoteApiKey,
   clearRemoteApiKey,
   hasRemoteApiKey,
+  KEY_PLACEHOLDER,
   type RemoteProvider,
 } from '../../../src/storage/settings-secret.js';
 
@@ -223,6 +224,38 @@ describe('settings-secret', () => {
       const exists = await hasRemoteApiKey(provider);
 
       expect(exists).toBe(false);
+    });
+
+    it('returns false for stored empty string', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({ 'secret:remote:openai:apiKey': '' });
+      expect(await hasRemoteApiKey('openai')).toBe(false);
+    });
+
+    it('returns false for stored whitespace-only string', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({ 'secret:remote:openai:apiKey': '   ' });
+      expect(await hasRemoteApiKey('openai')).toBe(false);
+    });
+
+    it('returns false for stored placeholder', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({ 'secret:remote:openai:apiKey': KEY_PLACEHOLDER });
+      expect(await hasRemoteApiKey('openai')).toBe(false);
+    });
+  });
+
+  describe('setRemoteApiKey validation', () => {
+    it('throws "empty-key" for empty string', async () => {
+      await expect(setRemoteApiKey('openai', '')).rejects.toThrow('empty-key');
+      expect(browser.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    it('throws "empty-key" for whitespace-only string', async () => {
+      await expect(setRemoteApiKey('openai', '   ')).rejects.toThrow('empty-key');
+      expect(browser.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    it('throws "placeholder-key" for the bullet placeholder', async () => {
+      await expect(setRemoteApiKey('openai', KEY_PLACEHOLDER)).rejects.toThrow('placeholder-key');
+      expect(browser.storage.local.set).not.toHaveBeenCalled();
     });
   });
 });

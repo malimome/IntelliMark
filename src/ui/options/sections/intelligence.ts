@@ -113,6 +113,22 @@ export function mountIntelligence(root: HTMLElement, rpc: RpcClient): { unmount:
     return container.querySelector<HTMLInputElement>(`[data-role="flag-${flag}"]`)!;
   }
 
+  // Inline error span (shared across all flags; clears automatically after 5 s).
+  const flagErrorEl = document.createElement('span');
+  flagErrorEl.className = 'intelligence-error';
+  flagErrorEl.dataset.role = 'flag-error';
+  container.appendChild(flagErrorEl);
+
+  let flagErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  function showFlagError(msg: string): void {
+    flagErrorEl.textContent = msg;
+    if (flagErrorTimer !== null) clearTimeout(flagErrorTimer);
+    flagErrorTimer = setTimeout(() => {
+      flagErrorEl.textContent = '';
+      flagErrorTimer = null;
+    }, 5000);
+  }
+
   // ── Initial load ─────────────────────────────────────────────────────────
   void browser.storage.local.get(BANNER_KEY).then((result) => {
     if (result[BANNER_KEY] === true) {
@@ -150,15 +166,20 @@ export function mountIntelligence(root: HTMLElement, rpc: RpcClient): { unmount:
       'change',
       async () => {
         const on = cb.checked;
-        await rpc('feature-flag-set', flag, on);
+        try {
+          await rpc('feature-flag-set', flag, on);
 
-        const warningEl = warningEls.get(flag)!;
-        if (on && REMOTE_DEPENDENT.has(flag)) {
-          const cfg = await rpc('remote-config-get');
-          const hasKey = cfg != null && (cfg as { hasKey: boolean }).hasKey;
-          warningEl.style.display = hasKey ? 'none' : '';
-        } else {
-          warningEl.style.display = 'none';
+          const warningEl = warningEls.get(flag)!;
+          if (on && REMOTE_DEPENDENT.has(flag)) {
+            const cfg = await rpc('remote-config-get');
+            const hasKey = cfg != null && (cfg as { hasKey: boolean }).hasKey;
+            warningEl.style.display = hasKey ? 'none' : '';
+          } else {
+            warningEl.style.display = 'none';
+          }
+        } catch (err) {
+          cb.checked = !on;
+          showFlagError(`Failed to update setting: ${String((err as Error)?.message ?? err)}`);
         }
       },
       { signal: ac.signal },
@@ -168,6 +189,10 @@ export function mountIntelligence(root: HTMLElement, rpc: RpcClient): { unmount:
   return {
     unmount() {
       ac.abort();
+      if (flagErrorTimer !== null) {
+        clearTimeout(flagErrorTimer);
+        flagErrorTimer = null;
+      }
       container.remove();
     },
   };

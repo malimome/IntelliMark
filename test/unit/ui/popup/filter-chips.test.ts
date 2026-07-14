@@ -11,6 +11,7 @@ function makeStore(initial: Partial<PopupState> = {}): Store & { _state: PopupSt
     query: '',
     loading: false,
     results: [],
+    refineToken: null,
     highlight: 0,
     selected: new Set<string>(),
     overlay: false,

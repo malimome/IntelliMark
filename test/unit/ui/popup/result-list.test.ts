@@ -26,6 +26,7 @@ function makeStore(initial: Partial<PopupState> = {}): { store: Store; notify: (
     query: '',
     loading: false,
     results: [],
+    refineToken: null,
     highlight: 0,
     selected: new Set(),
     overlay: false,

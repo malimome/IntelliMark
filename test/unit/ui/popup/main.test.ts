@@ -331,6 +331,71 @@ describe('popup main — refine-ready UX', () => {
     const pill = document.querySelector<HTMLButtonElement>('.refine-pill')!;
     expect(pill.hidden).toBe(true);
   });
+
+  // ── 6. out-of-order responses: B resolves before A → refineToken stays B ──
+
+  it('6. out-of-order: search-B response arrives before search-A → refineToken = B, A token ignored', async () => {
+    const TOKEN_A = 'tok-race-A';
+    const TOKEN_B = 'tok-race-B';
+
+    let resolveA!: (r: { results: RankedResult[]; trace: typeof MOCK_TRACE; refineToken: string }) => void;
+    let resolveB!: (r: { results: RankedResult[]; trace: typeof MOCK_TRACE; refineToken: string }) => void;
+    let callCount = 0;
+
+    mockRpc.mockImplementation(async (method: string) => {
+      if (method === 'banner-state') return undefined;
+      if (method === 'search') {
+        callCount++;
+        if (callCount === 1) return new Promise((res) => { resolveA = res as typeof resolveA; });
+        return new Promise((res) => { resolveB = res as typeof resolveB; });
+      }
+      return undefined;
+    });
+
+    const { getPopupRefineStateForTest } = await import('../../../../src/ui/popup/main.js');
+    await flush();
+
+    const input = document.querySelector<HTMLInputElement>('#search input')!;
+    input.focus();
+
+    // Launch search-A ("a").
+    input.value = 'a';
+    input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+
+    // Launch search-B ("ab") — supersedes A.
+    input.value = 'ab';
+    input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+
+    // Resolve B first (arrives early despite being newer).
+    resolveB({ results: [makeResult('rB1')], trace: MOCK_TRACE, refineToken: TOKEN_B });
+    await flush();
+    expect(getPopupRefineStateForTest().currentRefineToken).toBe(TOKEN_B);
+
+    // Resolve A late — stale, must be discarded by the latest-gate.
+    resolveA({ results: [makeResult('rA1')], trace: MOCK_TRACE, refineToken: TOKEN_A });
+    await flush();
+    expect(getPopupRefineStateForTest().currentRefineToken).toBe(TOKEN_B);
+
+    const listener = getMessageListener();
+
+    // refine-ready with A's token → pill NOT shown.
+    listener({ type: 'refine-ready', refineToken: TOKEN_A, orderedIds: ['rB1'] });
+    await flush();
+    const pill = document.querySelector<HTMLButtonElement>('.refine-pill')!;
+    expect(pill.hidden).toBe(true);
+
+    // Move cursor so next refine-ready goes to pending/pill path.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+
+    // refine-ready with B's token → pill shown.
+    listener({ type: 'refine-ready', refineToken: TOKEN_B, orderedIds: ['rB1'] });
+    await flush();
+    expect(pill.hidden).toBe(false);
+  });
 });
 
 // ─── TAB_DEDUP banner integration-lite ───────────────────────────────────────

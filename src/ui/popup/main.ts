@@ -9,8 +9,7 @@ import { mountWhyPanel } from './why-panel.js';
 import { mountRefinePill } from './refine-pill.js';
 import { installDedupBanner } from './dedup-banner.js';
 import { getFeatureFlag } from '../../shared/features.js';
-import type { RpcClient } from './state.js';
-import type { SearchResponse } from '../../query/engine.js';
+import type { RpcClient, Store } from './state.js';
 import type { Cluster } from '../../query/tab-dedup.js';
 
 // ─── RPC helpers for tab dedup ────────────────────────────────────────────────
@@ -25,12 +24,11 @@ const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Prom
 
 // ─── Refine-ready state (module-level for testability) ────────────────────────
 
-let currentRefineToken: string | null = null;
+let _store: Store | null = null;
 let pendingRefine: { token: string; orderedIds: string[] } | null = null;
 let cursorMovedSinceSearch = false;
 
 export function _resetRefineStateForTest(): void {
-  currentRefineToken = null;
   pendingRefine = null;
   cursorMovedSinceSearch = false;
 }
@@ -40,7 +38,7 @@ export function getPopupRefineStateForTest(): {
   pendingRefine: { token: string; orderedIds: string[] } | null;
   cursorMovedSinceSearch: boolean;
 } {
-  return { currentRefineToken, pendingRefine, cursorMovedSinceSearch };
+  return { currentRefineToken: _store?.state().refineToken ?? null, pendingRefine, cursorMovedSinceSearch };
 }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
@@ -95,31 +93,23 @@ function boot(): void {
   });
 
 
-  // Wrap rpc to capture refineToken from each search response.
-  const wrappedRpc: RpcClient = async (method, ...args) => {
-    const result = await rpc(method, ...args);
-    if (method === 'search') {
-      currentRefineToken = (result as SearchResponse).refineToken ?? null;
-    }
-    return result;
-  };
-
-  const store = createStore(wrappedRpc);
+  const store = createStore(rpc);
+  _store = store;
   const searchBox = new SearchBox(store, searchEl);
   mountResultList(resultsEl, store);
-  installKeyboard(document.body, store, wrappedRpc);
+  installKeyboard(document.body, store, rpc);
   installFilterChips({
     chipsRoot: chipsEl,
     autocompleteRoot: acEl,
     input: searchBox.input,
     store,
-    rpc: wrappedRpc,
+    rpc,
   });
   mountWhyPanel(whyRootEl, store);
 
   // Mount refine pill right after the search input.
   const refinePill = mountRefinePill(searchEl, () => {
-    if (pendingRefine && pendingRefine.token === currentRefineToken) {
+    if (pendingRefine && pendingRefine.token === store.state().refineToken) {
       store.reorderResults(pendingRefine.orderedIds);
       pendingRefine = null;
     }
@@ -129,7 +119,6 @@ function boot(): void {
   // On every new keystroke: clear all refine state so stale pending is discarded.
   searchBox.input.addEventListener('input', () => {
     cursorMovedSinceSearch = false;
-    currentRefineToken = null;
     pendingRefine = null;
     refinePill.hide();
   });
@@ -189,7 +178,7 @@ function boot(): void {
         '<button id="btn-rebuild">Rebuild</button> ' +
         '<button id="btn-dismiss">Dismiss</button>';
       document.getElementById('btn-rebuild')?.addEventListener('click', () => {
-        void wrappedRpc('migrate-rebuild');
+        void rpc('migrate-rebuild');
       });
       document.getElementById('btn-dismiss')?.addEventListener('click', () => {
         void store.dismissBanner();
@@ -224,7 +213,7 @@ function boot(): void {
       return false;
     }
     const m = msg as { type: 'refine-ready'; refineToken: string; orderedIds: string[] };
-    if (m.refineToken !== currentRefineToken) {
+    if (m.refineToken !== store.state().refineToken) {
       return false; // stale or from a different popup context
     }
     if (!cursorMovedSinceSearch && document.activeElement === searchBox.input) {
@@ -242,4 +231,3 @@ function boot(): void {
 }
 
 boot();
-

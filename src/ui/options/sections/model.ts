@@ -1,5 +1,6 @@
 import { CONFIG } from '../../../shared/config.js';
 import { PROVIDER_PRESETS } from '../../../models/remote.js';
+import { KEY_PLACEHOLDER } from '../../../storage/settings-secret.js';
 import type { RemoteProvider } from '../../../storage/settings-secret.js';
 import type { RpcMethodMap } from '../../../shared/rpc-protocol.js';
 
@@ -62,6 +63,12 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
   toggleLabel.appendChild(enableCb);
   toggleLabel.appendChild(document.createTextNode(' Enable remote model'));
   toggleRow.appendChild(toggleLabel);
+
+  // Inline error span for the toggle (cleared automatically after 5 s).
+  const toggleErrorEl = document.createElement('span');
+  toggleErrorEl.className = 'toggle-error';
+  toggleErrorEl.dataset.role = 'toggle-error';
+  toggleRow.appendChild(toggleErrorEl);
 
   // Provider dropdown
   const providerRow = document.createElement('div');
@@ -163,6 +170,16 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
     testBtn.disabled = disabled || !canTest;
   }
 
+  let toggleErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  function showToggleError(msg: string): void {
+    toggleErrorEl.textContent = msg;
+    if (toggleErrorTimer !== null) clearTimeout(toggleErrorTimer);
+    toggleErrorTimer = setTimeout(() => {
+      toggleErrorEl.textContent = '';
+      toggleErrorTimer = null;
+    }, 5000);
+  }
+
   // ── Initial load ────────────────────────────────────────────────────────────
   void Promise.all([
     rpc('remote-config-get'),
@@ -179,7 +196,7 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
       embedInput.value = c.embedModel;
       chatInput.value = c.chatModel;
       if (c.hasKey) {
-        apiKeyInput.placeholder = '••••••••';
+        apiKeyInput.placeholder = KEY_PLACEHOLDER;
         canTest = true;
       }
     } else {
@@ -195,8 +212,13 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
   // Enable toggle
   enableCb.addEventListener('change', async () => {
     const on = enableCb.checked;
-    await rpc('feature-flag-set', 'REMOTE_MODEL', on);
-    setFormDisabled(!on);
+    try {
+      await rpc('feature-flag-set', 'REMOTE_MODEL', on);
+      setFormDisabled(!on);
+    } catch (err) {
+      enableCb.checked = !on;
+      showToggleError(`Failed to update setting: ${String((err as Error)?.message ?? err)}`);
+    }
   }, { signal: ac.signal });
 
   // Provider change → prefill only empty fields
@@ -238,10 +260,11 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
       if (embedInput.value) patch.embedModel = embedInput.value;
       if (chatInput.value) patch.chatModel = chatInput.value;
       await rpc('remote-config-set', patch);
-      if (apiKeyInput.value) {
-        await rpc('remote-key-set', providerSelect.value as RemoteProvider, apiKeyInput.value);
+      const rawKey = apiKeyInput.value.trim();
+      if (rawKey && rawKey !== KEY_PLACEHOLDER) {
+        await rpc('remote-key-set', providerSelect.value as RemoteProvider, rawKey);
         apiKeyInput.value = '';
-        apiKeyInput.placeholder = '••••••••';
+        apiKeyInput.placeholder = KEY_PLACEHOLDER;
       }
       canTest = true;
       testBtn.disabled = false;
@@ -288,9 +311,12 @@ export function mountModel(root: HTMLElement, rpc: RpcClient): { unmount: () => 
         clearTimeout(testResultTimer);
         testResultTimer = null;
       }
+      if (toggleErrorTimer !== null) {
+        clearTimeout(toggleErrorTimer);
+        toggleErrorTimer = null;
+      }
       localEl.remove();
       remoteSection.remove();
     },
   };
 }
-

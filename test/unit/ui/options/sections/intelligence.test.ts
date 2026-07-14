@@ -239,4 +239,50 @@ describe('intelligence section', () => {
     const warning = root.querySelector<HTMLElement>('[data-role="warning-AUTOTAG"]')!;
     expect(warning.style.display).not.toBe('none');
   });
+
+  // ── E3: RPC failure reverts checkbox and shows inline error ────────────────
+
+  it('toggling REMOTE_MODEL: RPC failure reverts checkbox and shows inline error', async () => {
+    const root = document.createElement('div');
+    const rpc = vi.fn(async (method: string) => {
+      if (method === 'feature-flag-get') return false;
+      if (method === 'feature-flag-set') throw new Error('RPC failed');
+      return undefined;
+    }) as unknown as RpcClient;
+    mountIntelligence(root, rpc);
+    await flush();
+
+    const cb = root.querySelector<HTMLInputElement>('[data-role="flag-REMOTE_MODEL"]')!;
+    expect(cb.checked).toBe(false);
+
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(cb.checked).toBe(false);
+    const errorEl = root.querySelector<HTMLElement>('[data-role="flag-error"]');
+    expect(errorEl?.textContent).toMatch(/Failed/i);
+  });
+
+  it('toggling TAB_DEDUP: RPC failure reverts checkbox and shows inline error', async () => {
+    const root = document.createElement('div');
+    const rpc = vi.fn(async (method: string) => {
+      if (method === 'feature-flag-get') return false;
+      if (method === 'feature-flag-set') throw new Error('network error');
+      return undefined;
+    }) as unknown as RpcClient;
+    mountIntelligence(root, rpc);
+    await flush();
+
+    const cb = root.querySelector<HTMLInputElement>('[data-role="flag-TAB_DEDUP"]')!;
+    expect(cb.checked).toBe(false);
+
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(cb.checked).toBe(false);
+    const errorEl = root.querySelector<HTMLElement>('[data-role="flag-error"]');
+    expect(errorEl?.textContent).toMatch(/Failed/i);
+  });
 });

@@ -5,6 +5,7 @@ export type PopupState = {
   query: string;
   loading: boolean;
   results: RankedResult[];
+  refineToken: string | null;
   trace?: QueryTrace;
   error?: string;
   banner?: 'migrate';
@@ -44,6 +45,7 @@ export function createStore(
     query: '',
     loading: false,
     results: [],
+    refineToken: null,
     highlight: 0,
     selected: new Set<string>(),
     overlay: false,
@@ -68,6 +70,7 @@ export function createStore(
 
   function setQuery(q: string): void {
     _state.query = q;
+    _state.refineToken = null; // discard stale token on every new query
     notify();
 
     if (debounceTimer !== undefined) {
@@ -106,6 +109,7 @@ export function createStore(
         const resp = await rpc('search', q);
         if (token !== latest) return; // superseded
         _state.results = resp.results;
+        _state.refineToken = resp.refineToken ?? null;
         _state.trace = resp.trace;
         delete _state.error;
         _state.loading = false;

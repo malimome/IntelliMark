@@ -15,7 +15,8 @@
     "build:chromium": "node build/esbuild.config.mjs chromium",
     "build:firefox": "node build/esbuild.config.mjs firefox",
     "build": "pnpm build:chromium && pnpm build:firefox",
-    "package": "node build/package.mjs all"
+    "package": "node build/package.mjs all",
+    "check:size": "node build/check-sizes.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

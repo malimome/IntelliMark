@@ -67,6 +67,7 @@ export async function handleSnippet(
       updatedAt: ts,
       bytes: 0,
     };
+    await snippets.deleteByItemId(item.id);
     await snippets.upsert(stub);
     return stub;
   }
@@ -110,6 +111,7 @@ export async function handleSnippet(
     bytes,
   };
 
+  await snippets.deleteByItemId(item.id);
   await snippets.upsert(row);
 
   // Merge chunk-0 prefix into the shared lex for snippet-text search.

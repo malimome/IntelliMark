@@ -12,6 +12,7 @@ const BUDGETS_KB = {
   'ui/options/main.js': 60,
   'content-script/snippet.js': 60,
   'sidepanel/main.js': 30,
+  'offscreen/main.js': 60,
 };
 
 async function gzKB(path) {

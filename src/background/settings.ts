@@ -73,6 +73,11 @@ export async function storageSetBudget(bytes: number): Promise<void> {
 }
 
 export async function clearAll(): Promise<void> {
+  // Cancel any running crawl before wiping stores to avoid stale writes.
+  const bulkCrawl = await import('../indexer/producers/bulk-crawl.js');
+  await bulkCrawl.crawlCancel();
+  await bulkCrawl.getLoopPromise();
+
   const db = await openDb();
   const storeNames: string[] = ['items', 'vectors', 'snippets', 'jobs', 'meta', 'lex'];
   await new Promise<void>((resolve, reject) => {

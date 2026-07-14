@@ -6,6 +6,7 @@ import { hasAllUrls } from '../../platform/permissions.js';
 import { handleSnippet } from '../snippet-handler.js';
 import { registerHandler } from '../../background/rpc.js';
 import { log } from '../../shared/log.js';
+import { isCrawlableUrl } from './url-filter.js';
 import type { Item } from '../../storage/items.js';
 
 // ---------------------------------------------------------------------------
@@ -86,6 +87,7 @@ async function buildQueue(): Promise<string[]> {
   const allItems = await items.query({});
   const ids: string[] = [];
   for (const item of allItems) {
+    if (!isCrawlableUrl(item.url)) continue;
     const snippet = await snippets.getByItemId(item.id);
     if (!snippet || snippet.status === 'stale') {
       ids.push(item.id);
@@ -149,6 +151,12 @@ async function runLoop(): Promise<void> {
       continue;
     }
 
+    // Defensive: skip intranet/private URLs that may have slipped into the queue.
+    if (!isCrawlableUrl(item.url)) {
+      _state.cursor = _queue[i + 1] ?? null;
+      continue;
+    }
+
     // Attempt the fetch with retries and backoff
     let succeeded = false;
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -168,11 +176,11 @@ async function runLoop(): Promise<void> {
           break;
         }
 
-        // Success path — dynamic-import Readability to keep background bundle lean
+        // Success path — delegate HTML parsing to offscreen doc on Chromium
+        // (DOMParser unavailable in MV3 service worker); Firefox parses locally.
         const html = await response.text();
-        const { extractArticle } = await import('../extract.js');
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const extracted = extractArticle(doc);
+        const { parseHtmlAndExtract } = await import('../../background/offscreen.js');
+        const extracted = await parseHtmlAndExtract(html, item.url);
         await handleSnippet({ url: item.url, extracted });
         _state.done++;
         succeeded = true;
@@ -296,4 +304,9 @@ export function _resetCrawlForTest(): void {
 /** Exposes the running loop Promise — use in tests to await completion. */
 export function _getLoopPromiseForTest(): Promise<void> | null {
   return _loopPromise;
+}
+
+/** Returns the running loop promise, or a resolved promise if no loop is active. */
+export function getLoopPromise(): Promise<void> {
+  return _loopPromise ?? Promise.resolve();
 }

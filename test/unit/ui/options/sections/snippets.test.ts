@@ -3,6 +3,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mountSnippets } from '../../../../../src/ui/options/sections/snippets.js';
 import type { RpcMethodMap } from '../../../../../src/shared/rpc-protocol.js';
 
+// Mock webextension-polyfill (imported by snippets.ts via platform/index.js)
+vi.mock('../../../../../src/platform/index.js', () => ({
+  browser: {
+    permissions: {
+      request: vi.fn().mockResolvedValue(true),
+      contains: vi.fn().mockResolvedValue(true),
+    },
+  },
+}));
+
 type RpcClient = <M extends keyof RpcMethodMap>(
   method: M,
   ...args: RpcMethodMap[M]['args']
@@ -129,7 +139,7 @@ describe('snippets section', () => {
     expect(calls).toContainEqual(['snippet-set-opportunistic', true]);
   });
 
-  it('reverts master toggle and shows error on permission-denied', async () => {
+  it('reverts master toggle and shows error on permission-denied from RPC', async () => {
     const root = document.createElement('div');
     const { rpc } = makeRpc({ enabled: false, enabledThrows: 'permission-denied' });
     mountSnippets(root, rpc);
@@ -144,6 +154,45 @@ describe('snippets section', () => {
     const errEl = root.querySelector<HTMLElement>('.snippets-error')!;
     expect(errEl.style.display).not.toBe('none');
     expect(errEl.textContent).toContain('permission');
+  });
+
+  it('reverts master toggle when browser.permissions.request is denied (no RPC called)', async () => {
+    const { browser } = await import('../../../../../src/platform/index.js');
+    vi.mocked(browser.permissions.request).mockResolvedValueOnce(false);
+
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc({ enabled: false });
+    mountSnippets(root, rpc);
+    await flush();
+
+    const masterCb = root.querySelector<HTMLInputElement>('[data-role="master"]')!;
+    masterCb.checked = true;
+    masterCb.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+
+    expect(masterCb.checked).toBe(false); // reverted
+    const errEl = root.querySelector<HTMLElement>('.snippets-error')!;
+    expect(errEl.style.display).not.toBe('none');
+    // RPC must NOT have been called (permission was denied before RPC)
+    expect(calls.filter(([m]) => m === 'snippet-set-enabled')).toHaveLength(0);
+  });
+
+  it('start crawl button requests permission when not yet granted', async () => {
+    const { browser } = await import('../../../../../src/platform/index.js');
+    vi.mocked(browser.permissions.contains).mockResolvedValueOnce(false);
+    vi.mocked(browser.permissions.request).mockResolvedValueOnce(true);
+
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc({ enabled: true });
+    mountSnippets(root, rpc);
+    await flush();
+
+    const startBtn = root.querySelector<HTMLButtonElement>('[data-role="crawl-start"]')!;
+    startBtn.click();
+    await flush();
+
+    expect(vi.mocked(browser.permissions.request)).toHaveBeenCalled();
+    expect(calls).toContainEqual(['crawl-start']);
   });
 
   it('shows crawl error when crawl-start throws no-all-urls', async () => {

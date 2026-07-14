@@ -3,12 +3,12 @@ import { meta, META_KEYS } from '../../storage/meta.js';
 import { items } from '../../storage/items.js';
 import { snippets } from '../../storage/snippets.js';
 import { canonicalize } from '../canonicalize.js';
-import { hasAllUrls, requestAllUrls, removeAllUrls } from '../../platform/permissions.js';
+import { hasAllUrls, removeAllUrls } from '../../platform/permissions.js';
 import { handleSnippet } from '../snippet-handler.js';
 import { log } from '../../shared/log.js';
+import { isCrawlableUrl } from './url-filter.js';
 import type { SnippetExtractedMessage } from '../../shared/rpc-protocol.js';
 import { registerHandler } from '../../background/rpc.js';
-import { crawlProgress } from './bulk-crawl.js';
 
 type Browser = typeof defaultBrowser;
 
@@ -30,13 +30,15 @@ let _browser: Browser | null = null;
 
 export async function setSnippetEnabled(on: boolean): Promise<void> {
   if (on) {
-    const granted = await requestAllUrls();
+    // Permission must already have been requested by the UI in a user-gesture context.
+    const granted = await hasAllUrls();
     if (!granted) throw new Error('permission-denied');
     await meta.set(META_KEYS.SNIPPET_ENABLED, true);
   } else {
     await meta.set(META_KEYS.SNIPPET_ENABLED, false);
-    const progress = await crawlProgress();
-    if (progress.state !== 'running') {
+    // Revoke <all_urls> only when opportunistic capture is also disabled.
+    const oppo = await meta.get<boolean>(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED);
+    if (!oppo) {
       await removeAllUrls();
     }
   }
@@ -44,7 +46,8 @@ export async function setSnippetEnabled(on: boolean): Promise<void> {
 
 export async function setSnippetOpportunistic(on: boolean): Promise<void> {
   if (on) {
-    const granted = await requestAllUrls();
+    // Permission must already have been requested by the UI in a user-gesture context.
+    const granted = await hasAllUrls();
     if (!granted) throw new Error('permission-denied');
     await meta.set(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED, true);
   } else {
@@ -58,7 +61,7 @@ export function installOpportunisticSnippet(b: Browser = defaultBrowser): void {
   const tabsCb: TabsUpdatedCb = async (tabId, changeInfo, tab) => {
     if (changeInfo.status !== 'complete') return;
     const url = tab.url ?? '';
-    if (!url || !/^https?:/i.test(url)) return;
+    if (!url || !isCrawlableUrl(url)) return;
 
     const opportunisticEnabled = await meta.get<boolean>(META_KEYS.SNIPPET_OPPORTUNISTIC_ENABLED);
     if (!opportunisticEnabled) return;

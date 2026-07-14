@@ -1,4 +1,5 @@
 import type { RpcMethodMap } from '../../../shared/rpc-protocol.js';
+import { browser } from '../../../platform/index.js';
 
 type RpcClient = <M extends keyof RpcMethodMap>(
   method: M,
@@ -167,6 +168,21 @@ export function mountSnippets(root: HTMLElement, rpc: RpcClient): { unmount: () 
     const on = masterCb.checked;
     masterCb.disabled = true;
     hideError();
+
+    if (on) {
+      // permissions.request MUST be called synchronously inside a user-gesture handler.
+      let granted = false;
+      try {
+        granted = await browser.permissions.request({ origins: ['<all_urls>'] });
+      } catch { /* denied */ }
+      if (!granted) {
+        showError(PERMISSION_MSG);
+        masterCb.checked = false;
+        masterCb.disabled = false;
+        return;
+      }
+    }
+
     try {
       await rpc('snippet-set-enabled', on);
       oppoCb.disabled = !on;
@@ -184,6 +200,20 @@ export function mountSnippets(root: HTMLElement, rpc: RpcClient): { unmount: () 
   oppoCb.addEventListener('change', async () => {
     const on = oppoCb.checked;
     oppoCb.disabled = true;
+
+    if (on) {
+      let granted = false;
+      try {
+        granted = await browser.permissions.request({ origins: ['<all_urls>'] });
+      } catch { /* denied */ }
+      if (!granted) {
+        showError(PERMISSION_MSG);
+        oppoCb.checked = false;
+        oppoCb.disabled = !masterCb.checked;
+        return;
+      }
+    }
+
     try {
       await rpc('snippet-set-opportunistic', on);
     } catch (err) {
@@ -200,6 +230,15 @@ export function mountSnippets(root: HTMLElement, rpc: RpcClient): { unmount: () 
   startBtn.addEventListener('click', async () => {
     hideError();
     try {
+      // Ensure <all_urls> is granted synchronously in the click handler before RPC.
+      const hasPermission = await browser.permissions.contains({ origins: ['<all_urls>'] });
+      if (!hasPermission) {
+        const granted = await browser.permissions.request({ origins: ['<all_urls>'] });
+        if (!granted) {
+          showError(PERMISSION_MSG);
+          return;
+        }
+      }
       const res = await rpc('crawl-start');
       const p = await rpc('crawl-progress');
       applyProgress({ ...p, total: res.total });

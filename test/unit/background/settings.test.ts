@@ -7,6 +7,12 @@ vi.mock('../../../src/platform/permissions.js', () => ({
   requestAllUrls: vi.fn().mockResolvedValue(false),
 }));
 
+// Mock bulk-crawl so clearAll can cancel the crawl without running actual loop logic.
+vi.mock('../../../src/indexer/producers/bulk-crawl.js', () => ({
+  crawlCancel: vi.fn().mockResolvedValue(undefined),
+  getLoopPromise: vi.fn().mockResolvedValue(undefined),
+}));
+
 import { items } from '../../../src/storage/items.js';
 import { vectors } from '../../../src/storage/vectors.js';
 import { meta, META_KEYS } from '../../../src/storage/meta.js';
@@ -24,6 +30,7 @@ import {
   searchSettingsSet,
 } from '../../../src/background/settings.js';
 import { removeAllUrls } from '../../../src/platform/permissions.js';
+import { crawlCancel } from '../../../src/indexer/producers/bulk-crawl.js';
 
 // Provide a shared lex for clearAll tests.
 const lex = createLex();
@@ -134,6 +141,15 @@ describe('settings — clearAll', () => {
     await clearAll();
 
     expect(mockRemove).toHaveBeenCalledOnce();
+  });
+
+  it('cancels any running crawl before wiping data', async () => {
+    const mockCrawlCancel = vi.mocked(crawlCancel);
+    mockCrawlCancel.mockClear();
+
+    await clearAll();
+
+    expect(mockCrawlCancel).toHaveBeenCalledOnce();
   });
 });
 

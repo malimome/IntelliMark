@@ -18,6 +18,7 @@ vi.mock('../../../src/storage/snippets.js', async () => {
     snippets: {
       upsert: vi.fn().mockResolvedValue(undefined),
       getByHash: vi.fn().mockResolvedValue(undefined),
+      deleteByItemId: vi.fn().mockResolvedValue(undefined),
     },
   };
 });
@@ -93,6 +94,16 @@ describe('handleSnippet — unfetchable path', () => {
     // Router must NOT be invoked
     expect(mockEmbedIndex).not.toHaveBeenCalled();
     expect(mockVectors.getOrPut).not.toHaveBeenCalled();
+  });
+
+  it('deletes prior rows before upserting the unfetchable stub', async () => {
+    await handleSnippet({ url: 'https://example.com/page', extracted: null });
+    const deleteByItemId = vi.mocked(mockSnippets.deleteByItemId as ReturnType<typeof vi.fn>);
+    expect(deleteByItemId).toHaveBeenCalledOnce();
+    expect(deleteByItemId).toHaveBeenCalledWith(FAKE_ITEM.id);
+    // delete must precede upsert
+    expect(deleteByItemId.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(mockSnippets.upsert).mock.invocationCallOrder[0]);
   });
 
   it('does not touch lex for unfetchable', async () => {
@@ -222,5 +233,19 @@ describe('handleSnippet — happy path', () => {
 
     expect(result!.createdAt).toBe(existingCreatedAt);
     expect(result!.updatedAt).toBe(now);
+  });
+
+  it('deletes prior rows before upserting to prevent duplicate accumulation', async () => {
+    mockEmbedIndex.mockResolvedValue([fakeVec()]);
+
+    // Call handleSnippet twice for the same item
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+    await handleSnippet({ url: 'https://example.com/page', extracted: EXTRACTED });
+
+    const deleteByItemId = vi.mocked(mockSnippets.deleteByItemId as ReturnType<typeof vi.fn>);
+    expect(deleteByItemId).toHaveBeenCalledTimes(2);
+    expect(deleteByItemId).toHaveBeenCalledWith(FAKE_ITEM.id);
+    // Each call must delete before upserting
+    expect(mockSnippets.upsert).toHaveBeenCalledTimes(2);
   });
 });

@@ -37,10 +37,15 @@ vi.mock('../../../../src/background/rpc.js', () => ({
   registerHandler: vi.fn(),
 }));
 
-vi.mock('../../../../src/indexer/extract.js', () => ({
-  extractArticle: vi.fn().mockReturnValue({
+vi.mock('../../../../src/background/offscreen.js', () => ({
+  parseHtmlAndExtract: vi.fn().mockResolvedValue({
     text: 'Article text', title: 'Test', byline: null, siteName: null, lang: null, excerpt: null,
   }),
+  _resetOffscreenForTest: vi.fn(),
+}));
+
+vi.mock('../../../../src/indexer/producers/url-filter.js', () => ({
+  isCrawlableUrl: vi.fn().mockReturnValue(true),
 }));
 
 vi.mock('../../../../src/shared/log.js', () => ({
@@ -61,7 +66,8 @@ const { meta } = await import('../../../../src/storage/meta.js');
 const { items } = await import('../../../../src/storage/items.js');
 const { snippets, computeHash } = await import('../../../../src/storage/snippets.js');
 const { handleSnippet } = await import('../../../../src/indexer/snippet-handler.js');
-const { extractArticle } = await import('../../../../src/indexer/extract.js');
+const { parseHtmlAndExtract } = await import('../../../../src/background/offscreen.js');
+const { isCrawlableUrl } = await import('../../../../src/indexer/producers/url-filter.js');
 const platformMod = await import('../../../../src/platform/index.js');
 
 const mockHasAllUrls = vi.mocked(hasAllUrls);
@@ -74,7 +80,8 @@ const mockSnippetsGetByItemId = vi.mocked(snippets.getByItemId);
 const mockSnippetsUpsert = vi.mocked(snippets.upsert);
 const mockHandleSnippet = vi.mocked(handleSnippet);
 const mockComputeHash = vi.mocked(computeHash);
-const mockExtractArticle = vi.mocked(extractArticle);
+const mockParseHtmlAndExtract = vi.mocked(parseHtmlAndExtract);
+const mockIsCrawlableUrl = vi.mocked(isCrawlableUrl);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -135,18 +142,14 @@ beforeEach(() => {
   mockSnippetsUpsert.mockResolvedValue(undefined);
   mockHandleSnippet.mockResolvedValue(null);
   mockComputeHash.mockResolvedValue('fakehash12345678901234567890123');
-  mockExtractArticle.mockReturnValue({
+  mockParseHtmlAndExtract.mockResolvedValue({
     text: 'Article text', title: 'Test', byline: null, siteName: null, lang: null, excerpt: null,
   });
+  mockIsCrawlableUrl.mockReturnValue(true);
 
   // Wire fresh sendMessage spy
   mockSendMessage = vi.fn().mockResolvedValue(undefined);
   (platformMod.browser as Record<string, unknown>).runtime = { sendMessage: mockSendMessage };
-
-  // Stub globals — fresh Response per call so body isn't consumed twice
-  global.DOMParser = class {
-    parseFromString(html: string, type: string): Document { void html; void type; return {} as Document; }
-  } as unknown as typeof DOMParser;
 
   global.fetch = vi.fn().mockImplementation(() => Promise.resolve(okResponse()));
 });

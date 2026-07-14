@@ -7,8 +7,19 @@ import { installKeyboard } from './keyboard.js';
 import { installFilterChips } from './filter-chips.js';
 import { mountWhyPanel } from './why-panel.js';
 import { mountRefinePill } from './refine-pill.js';
+import { installDedupBanner } from './dedup-banner.js';
+import { getFeatureFlag } from '../../shared/features.js';
 import type { RpcClient } from './state.js';
 import type { SearchResponse } from '../../query/engine.js';
+import type { Cluster } from '../../query/tab-dedup.js';
+
+// ─── RPC helpers for tab dedup ────────────────────────────────────────────────
+
+export const detectTabDuplicates = (): Promise<Cluster[]> =>
+  (rpcRaw as (...a: unknown[]) => Promise<Cluster[]>)('tab-dedup-detect');
+
+export const closeTabDuplicates = (tabIds: number[]): Promise<{ closed: number }> =>
+  (rpcRaw as (...a: unknown[]) => Promise<{ closed: number }>)('tab-dedup-close', tabIds);
 
 const rpc: RpcClient = (method, ...args) => (rpcRaw as (...a: unknown[]) => Promise<unknown>)(method, ...args) as ReturnType<RpcClient>;
 
@@ -44,6 +55,45 @@ function boot(): void {
   const overlayEl = document.getElementById('overlay')!;
   const whyRootEl = document.getElementById('why-popover-root')!;
   const pinTabBtn = document.getElementById('pin-tab') as HTMLButtonElement | null;
+
+  // ─── Dedup banner ──────────────────────────────────────────────────────────
+  void getFeatureFlag('TAB_DEDUP').then((enabled) => {
+    if (!enabled) return;
+
+    // Find or create the container element above the search input.
+    let dedupContainer = document.getElementById('dedup-banner-container');
+    if (!dedupContainer) {
+      dedupContainer = document.createElement('div');
+      dedupContainer.id = 'dedup-banner-container';
+      const appEl = document.getElementById('app');
+      if (appEl) {
+        appEl.insertBefore(dedupContainer, searchEl);
+      } else {
+        resultsEl.parentNode?.insertBefore(dedupContainer, resultsEl);
+      }
+    }
+
+    const banner = installDedupBanner({
+      onDetect: detectTabDuplicates,
+      onClose: closeTabDuplicates,
+      container: dedupContainer,
+    });
+
+    // Initial load.
+    void banner.refresh();
+
+    // Refresh on focus (debounced 500 ms) so that opening/closing tabs elsewhere
+    // updates the banner when the popup regains focus.
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    window.addEventListener('focus', () => {
+      if (focusTimer !== undefined) clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => {
+        focusTimer = undefined;
+        void banner.refresh();
+      }, 500);
+    });
+  });
+
 
   // Wrap rpc to capture refineToken from each search response.
   const wrappedRpc: RpcClient = async (method, ...args) => {

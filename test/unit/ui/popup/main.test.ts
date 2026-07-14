@@ -8,6 +8,7 @@ const mockRpc = vi.fn();
 const mockTabsCreate = vi.fn(async () => ({}));
 const mockAddListener = vi.fn();
 const mockGetURL = vi.fn((path: string) => `chrome-extension://fake/${path}`);
+const mockGetFeatureFlag = vi.fn(async (name: string): Promise<boolean> => { void name; return false; });
 
 vi.mock('../../../../src/ui/shared/rpc.js', () => ({ rpc: mockRpc }));
 vi.mock('../../../../src/platform/index.js', () => ({
@@ -18,6 +19,9 @@ vi.mock('../../../../src/platform/index.js', () => ({
       getURL: mockGetURL,
     },
   },
+}));
+vi.mock('../../../../src/shared/features.js', () => ({
+  getFeatureFlag: (name: string) => mockGetFeatureFlag(name),
 }));
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -85,6 +89,8 @@ describe('popup main — refine-ready UX', () => {
     vi.resetModules();
     setHtmlFixture();
     vi.useFakeTimers();
+    // TAB_DEDUP off by default so existing tests are unaffected.
+    mockGetFeatureFlag.mockResolvedValue(false);
   });
 
   afterEach(() => {
@@ -324,5 +330,60 @@ describe('popup main — refine-ready UX', () => {
     expect(getRenderedResultIds()).toEqual(idsBefore);
     const pill = document.querySelector<HTMLButtonElement>('.refine-pill')!;
     expect(pill.hidden).toBe(true);
+  });
+});
+
+// ─── TAB_DEDUP banner integration-lite ───────────────────────────────────────
+
+describe('popup main — dedup banner integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    setHtmlFixture();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('TAB_DEDUP flag off → banner not installed; no dedup RPC calls', async () => {
+    mockGetFeatureFlag.mockResolvedValue(false);
+    mockRpc.mockImplementation(async (method: string) => {
+      if (method === 'banner-state') return undefined;
+      return undefined;
+    });
+
+    await import('../../../../src/ui/popup/main.js');
+    await flush();
+
+    // Advance past any debounce timers.
+    await vi.advanceTimersByTimeAsync(600);
+    await flush();
+
+    const calls = mockRpc.mock.calls.map((c) => c[0]);
+    expect(calls).not.toContain('tab-dedup-detect');
+    expect(calls).not.toContain('tab-dedup-close');
+    expect(document.getElementById('dedup-banner-container')).toBeNull();
+  });
+
+  it('TAB_DEDUP flag on → tab-dedup-detect called once on load', async () => {
+    mockGetFeatureFlag.mockImplementation(async (name: string) => name === 'TAB_DEDUP');
+    mockRpc.mockImplementation(async (method: string) => {
+      if (method === 'banner-state') return undefined;
+      if (method === 'tab-dedup-detect') return [];
+      return undefined;
+    });
+
+    await import('../../../../src/ui/popup/main.js');
+    await flush();
+
+    // Allow the getFeatureFlag promise + installDedupBanner.refresh() to resolve.
+    await vi.advanceTimersByTimeAsync(100);
+    await flush();
+
+    const dedupCalls = mockRpc.mock.calls.filter((c) => c[0] === 'tab-dedup-detect');
+    expect(dedupCalls.length).toBeGreaterThanOrEqual(1);
+    expect(document.getElementById('dedup-banner-container')).not.toBeNull();
   });
 });

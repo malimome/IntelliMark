@@ -98,3 +98,20 @@ body[data-pinned] #results { max-height: none; }
 .refine-pill { display: block; width: 100%; padding: 4px 12px; background: #f3f9ff; border: none; border-top: 1px solid #e0f0ff; color: #1a56c4; font: 0.8rem system-ui, sans-serif; text-align: left; cursor: pointer; }
 .refine-pill:hover { background: #e8f0fe; }
 .refine-pill[hidden] { display: none; }
+
+/* Dedup banner */
+#dedup-banner-container:empty { display: none; }
+.dedup-banner { padding: 6px 12px; background: #fff3e0; border-bottom: 1px solid #ffe0b2; font-size: 0.8rem; }
+.dedup-banner[hidden] { display: none; }
+.dedup-banner__text { color: #e65100; }
+.dedup-banner__review-btn { margin-left: 8px; font-size: 0.78rem; cursor: pointer; }
+.dedup-banner__panel { margin-top: 6px; }
+.dedup-banner__cluster { margin-bottom: 8px; }
+.dedup-banner__rep-title { display: block; margin-bottom: 2px; }
+.dedup-banner__member-list { list-style: none; margin: 0; padding: 0 0 0 8px; }
+.dedup-banner__member { padding: 2px 0; }
+.dedup-banner__member-label { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.dedup-banner__member-title { font-size: 0.8rem; }
+.dedup-banner__member-url { font-size: 0.75rem; color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.dedup-banner__actions { display: flex; gap: 6px; margin-top: 6px; }
+.dedup-banner__close-btn, .dedup-banner__cancel-btn { font-size: 0.78rem; cursor: pointer; padding: 2px 8px; }

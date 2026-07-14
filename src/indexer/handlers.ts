@@ -1,6 +1,7 @@
 import { items } from '../storage/items.js';
 import { vectors } from '../storage/vectors.js';
 import { budget } from '../storage/budget.js';
+import { jobs } from '../storage/jobs.js';
 import { embedIndex } from '../models/router.js';
 import { NotImplementedError } from '../storage/snippets.js';
 import type { Item, Source } from '../shared/item-types.js';
@@ -67,9 +68,17 @@ async function indexItem(source: Source, payload: IndexPayload): Promise<void> {
   } else {
     console.warn('[handlers] shared lex not yet initialised — skipping lex update for', item.id);
   }
+
+  // Enqueue autotag job for new bookmarks when the AUTOTAG feature is enabled.
+  if (source === 'bookmark') {
+    const { getFeatureFlag } = await import('../shared/features.js');
+    if (await getFeatureFlag('AUTOTAG')) {
+      await jobs.enqueue({ type: 'autotag', payload: { itemId: item.id } });
+    }
+  }
 }
 
-export const handlers: Record<JobType, (payload: unknown) => Promise<void>> = {
+export const handlers: Record<JobType, (payload: unknown) => Promise<unknown>> = {
   'index-bookmark': (p) => indexItem('bookmark', p as IndexPayload),
   'index-history': (p) => indexItem('history', p as IndexPayload),
   'index-tab': (p) => indexItem('tab', p as IndexPayload),
@@ -92,6 +101,39 @@ export const handlers: Record<JobType, (payload: unknown) => Promise<void>> = {
     }
   },
   'snippet-opportunistic': async () => { throw new NotImplementedError('Phase 3+'); },
-  'autotag': async () => { throw new NotImplementedError('Phase 3+'); },
+  'autotag': async (payload) => {
+    const { itemId } = payload as { itemId: string };
+    const item = await items.getById(itemId);
+    if (!item) return { tags: [] };
+
+    const { getFeatureFlag } = await import('../shared/features.js');
+    if (!await getFeatureFlag('AUTOTAG')) return { tags: [] };
+
+    const { getRemoteConfig } = await import('../storage/remote-config.js');
+    const cfg = await getRemoteConfig();
+    if (!cfg) return { tags: [] };
+
+    const { getRemoteApiKey } = await import('../storage/settings-secret.js');
+    const key = await getRemoteApiKey(cfg.provider);
+    if (!key) return { tags: [] };
+
+    const { snippets } = await import('../storage/snippets.js');
+    const snippet = await snippets.getByItemId(itemId);
+    const snippetText = snippet?.chunks?.[0]?.text?.slice(0, 800) ?? null;
+
+    const { createRemoteClient } = await import('../models/remote.js');
+    const client = createRemoteClient({ ...cfg, apiKey: key });
+    const tags = await client.tag(item.title ?? '', item.url, snippetText);
+
+    // Merge with existing (dedup), keep max 8, drop empties
+    const merged = Array.from(new Set([...(item.tags ?? []), ...tags])).filter(Boolean).slice(0, 8);
+    await items.upsert({ ...item, tags: merged });
+
+    // Refresh lex entry so tag:foo queries work immediately
+    const lex = getSharedLex();
+    if (lex) lex.add({ id: item.id, title: item.title, url: item.url, tags: merged });
+
+    return { tags: merged };
+  },
   'reembed': async () => { throw new NotImplementedError('Phase 3+'); },
 };

@@ -34,7 +34,7 @@ describe('runOnce', () => {
   });
 
   it('marks unknown handlers as failed', async () => {
-    await jobs.enqueue({ type: 'autotag', payload: {} });
+    await jobs.enqueue({ type: 'reembed', payload: {} });
     const worked = await runOnce({ leaseHolder: 'test' });
     expect(worked).toBe(true);
     const pending = await jobs.pending();

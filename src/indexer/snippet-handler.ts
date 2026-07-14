@@ -4,17 +4,12 @@ import { getSharedLex } from './handlers.js';
 import { items } from '../storage/items.js';
 import { snippets, capText, computeHash, type SnippetRow } from '../storage/snippets.js';
 import { vectors } from '../storage/vectors.js';
-import { embedIndex } from '../models/router.js';
+import { embedIndex, getModelId } from '../models/router.js';
 import type { SnippetExtractedMessage } from '../shared/rpc-protocol.js';
 
 export interface HandleSnippetDeps {
   now?: () => number;
   logger?: { warn: (msg: string, ctx?: unknown) => void };
-}
-
-// TODO: router.getModelId() does not exist; placeholder until the API is added.
-function getModelId(): string {
-  return 'unknown';
 }
 
 function vecNorm(v: Float32Array): number {

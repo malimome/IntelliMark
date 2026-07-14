@@ -1,5 +1,9 @@
 import type { EmbedRequest, EmbedResponse, WorkerLike } from './protocol.js';
 
+export function getLocalModelId(): string {
+  return 'MiniLM-L6-v2';
+}
+
 let factory: (() => WorkerLike) | null = null;
 let worker: WorkerLike | null = null;
 let nextId = 1;

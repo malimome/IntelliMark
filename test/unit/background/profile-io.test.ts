@@ -385,8 +385,7 @@ describe('loadProfile — model mismatch', () => {
     await seedItem('nm1');
     await seedSnippet('nmsh1', 'nm1');
     const dump = await dumpProfile();
-    // Same modelId as current (CONFIG.MODEL_ID = 'unset' in test env)
-    // No mismatch
+    // dump.modelId is set by router.getModelId() — same value as current → no mismatch
 
     await clearStores();
     const result = await loadProfile(dump, { merge: false });

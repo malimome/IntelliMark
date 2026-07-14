@@ -52,6 +52,10 @@ vi.mock('../../../../src/shared/log.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+vi.mock('../../../../src/models/router.js', () => ({
+  getModelId: vi.fn().mockReturnValue('local:MiniLM-L6-v2'),
+}));
+
 // ---------------------------------------------------------------------------
 // Lazy imports after vi.mock declarations.
 // ---------------------------------------------------------------------------
@@ -68,6 +72,7 @@ const { snippets, computeHash } = await import('../../../../src/storage/snippets
 const { handleSnippet } = await import('../../../../src/indexer/snippet-handler.js');
 const { parseHtmlAndExtract } = await import('../../../../src/background/offscreen.js');
 const { isCrawlableUrl } = await import('../../../../src/indexer/producers/url-filter.js');
+const { getModelId } = await import('../../../../src/models/router.js');
 const platformMod = await import('../../../../src/platform/index.js');
 
 const mockHasAllUrls = vi.mocked(hasAllUrls);
@@ -82,6 +87,7 @@ const mockHandleSnippet = vi.mocked(handleSnippet);
 const mockComputeHash = vi.mocked(computeHash);
 const mockParseHtmlAndExtract = vi.mocked(parseHtmlAndExtract);
 const mockIsCrawlableUrl = vi.mocked(isCrawlableUrl);
+const mockGetModelId = vi.mocked(getModelId);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -146,6 +152,7 @@ beforeEach(() => {
     text: 'Article text', title: 'Test', byline: null, siteName: null, lang: null, excerpt: null,
   });
   mockIsCrawlableUrl.mockReturnValue(true);
+  mockGetModelId.mockReturnValue('local:MiniLM-L6-v2');
 
   // Wire fresh sendMessage spy
   mockSendMessage = vi.fn().mockResolvedValue(undefined);
@@ -251,6 +258,10 @@ describe('bulk-crawl producer', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(3);
     expect(mockSnippetsUpsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'unfetchable' }));
+    // modelId must come from router.getModelId(), not the old 'unknown' placeholder
+    expect(mockSnippetsUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ modelId: 'local:MiniLM-L6-v2' }),
+    );
     const prog = await crawlProgress();
     expect(prog.failed).toBe(1);
     expect(prog.state).toBe('idle');

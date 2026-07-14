@@ -26,6 +26,8 @@ export const META_KEYS = {
   RERANK_ENABLED: 'feature_rerank',
   AUTOTAG_ENABLED: 'feature_autotag',
   TAB_DEDUP_ENABLED: 'feature_tab_dedup',
+  // T4: non-secret remote config (provider, baseUrl, embedModel, chatModel)
+  REMOTE_CONFIG: 'remote_config',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {

@@ -8,6 +8,7 @@ import { registerHandler } from '../../background/rpc.js';
 import { log } from '../../shared/log.js';
 import { isCrawlableUrl } from './url-filter.js';
 import type { Item } from '../../storage/items.js';
+import { getModelId } from '../../models/router.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -119,7 +120,7 @@ async function markUnfetchable(item: Item): Promise<void> {
     text: '',
     chunks: [],
     status: 'unfetchable',
-    modelId: 'unknown',
+    modelId: getModelId(),
     createdAt: ts,
     updatedAt: ts,
     bytes: 0,

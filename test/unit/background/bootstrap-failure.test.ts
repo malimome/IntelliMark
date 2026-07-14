@@ -34,7 +34,8 @@ vi.mock('../../../src/indexer/alarms.js', () => ({ installAlarms: vi.fn(async ()
 vi.mock('../../../src/indexer/bulk-pass.js', () => ({ runBulkPassIfNeeded: vi.fn(async () => {}) }));
 vi.mock('../../../src/indexer/worker-loop.js', () => ({ startIndexerLoop: vi.fn() }));
 vi.mock('../../../src/background/debug-rpc.js', () => ({ registerDebugHandlers: vi.fn(), DEBUG_GET_ALL_ITEMS: 'debug:getAllItems' }));
-vi.mock('../../../src/models/local.js', () => ({ setWorkerFactory: vi.fn(), resetWorker: vi.fn(), embed: vi.fn() }));
+vi.mock('../../../src/models/local.js', () => ({ setWorkerFactory: vi.fn(), resetWorker: vi.fn(), embed: vi.fn(), getLocalModelId: () => 'MiniLM-L6-v2' }));
+vi.mock('../../../src/models/router.js', () => ({ refreshModelId: vi.fn(async () => 'local:MiniLM-L6-v2'), getModelId: () => 'local:MiniLM-L6-v2', embedQuery: vi.fn(), embedIndex: vi.fn() }));
 vi.mock('../../../src/background/omnibox.js', () => ({ installOmnibox: vi.fn() }));
 vi.mock('../../../src/background/warm.js', () => ({ installStartupWarm: vi.fn() }));
 vi.mock('../../../src/background/migration.js', () => ({

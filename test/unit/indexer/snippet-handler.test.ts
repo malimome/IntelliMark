@@ -31,6 +31,7 @@ vi.mock('../../../src/storage/vectors.js', () => ({
 
 vi.mock('../../../src/models/router.js', () => ({
   embedIndex: vi.fn(),
+  getModelId: vi.fn().mockReturnValue('local:MiniLM-L6-v2'),
 }));
 
 vi.mock('../../../src/indexer/handlers.js', () => ({
@@ -44,13 +45,14 @@ const { handleSnippet } = await import('../../../src/indexer/snippet-handler.js'
 const { items } = await import('../../../src/storage/items.js');
 const { snippets } = await import('../../../src/storage/snippets.js');
 const { vectors } = await import('../../../src/storage/vectors.js');
-const { embedIndex } = await import('../../../src/models/router.js');
+const { embedIndex, getModelId } = await import('../../../src/models/router.js');
 const { getSharedLex } = await import('../../../src/indexer/handlers.js');
 
 const mockItems = vi.mocked(items);
 const mockSnippets = vi.mocked(snippets);
 const mockVectors = vi.mocked(vectors);
 const mockEmbedIndex = vi.mocked(embedIndex);
+const mockGetModelId = vi.mocked(getModelId);
 const mockGetSharedLex = vi.mocked(getSharedLex);
 
 const FAKE_ITEM = {
@@ -176,6 +178,9 @@ describe('handleSnippet — happy path', () => {
     expect(mockSnippets.upsert).toHaveBeenCalledOnce();
     const [upsertedRow] = mockSnippets.upsert.mock.calls[0] as [SnippetRow];
     expect(upsertedRow.chunks.length).toBe(result!.chunks.length);
+    // modelId must reflect getModelId(), not the old 'unknown' placeholder
+    expect(upsertedRow.modelId).toBe(mockGetModelId());
+    expect(upsertedRow.modelId).not.toBe('unknown');
   });
 
   it('calls lex.addSnippetText with chunk-0 prefix (≤500 chars)', async () => {

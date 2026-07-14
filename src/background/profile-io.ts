@@ -3,8 +3,8 @@ import { items } from '../storage/items.js';
 import { snippets } from '../storage/snippets.js';
 import { jobs } from '../storage/jobs.js';
 import * as rebuild from './rebuild.js';
-import { CONFIG } from '../shared/config.js';
 import { log } from '../shared/log.js';
+import { getModelId } from '../models/router.js';
 import type { Item } from '../shared/item-types.js';
 import type { SnippetRow } from '../storage/snippets.js';
 
@@ -97,7 +97,7 @@ export async function dumpProfile(): Promise<ProfileDump> {
   return {
     version: 1,
     schemaVersion: SCHEMA_VERSION,
-    modelId: CONFIG.MODEL_ID,
+    modelId: getModelId(),
     createdAt: Date.now(),
     items: allItems,
     vectors: allVectorRows.map((v) => ({
@@ -124,7 +124,7 @@ export async function loadProfile(
   if (dump.schemaVersion !== SCHEMA_VERSION) throw new Error('schema mismatch');
 
   const merge = opts?.merge ?? false;
-  const currentModelId = CONFIG.MODEL_ID;
+  const currentModelId = getModelId();
   const modelMismatch =
     dump.modelId !== currentModelId &&
     dump.modelId !== 'unknown' &&

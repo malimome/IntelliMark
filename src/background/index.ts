@@ -9,6 +9,7 @@ import { runBulkPassIfNeeded } from '../indexer/bulk-pass.js';
 import { startIndexerLoop } from '../indexer/worker-loop.js';
 import { registerDebugHandlers } from './debug-rpc.js';
 import { setWorkerFactory } from '../models/local.js';
+import { refreshModelId } from '../models/router.js';
 import { loadLex } from '../storage/lex.js';
 import { createLex } from '../query/lex.js';
 import { loadDot } from '../query/dot-wasm.js';
@@ -77,6 +78,9 @@ async function bootstrap(): Promise<void> {
 
     // Share the lex instance with the indexer so writes keep it in sync.
     setSharedLex(lex);
+
+    // Refresh router model-id cache now that meta/secrets are accessible.
+    await refreshModelId();
 
     // Register Phase-2 RPC handlers.
     registerHandler('search', async (raw) => search(raw as string));

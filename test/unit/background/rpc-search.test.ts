@@ -43,6 +43,7 @@ vi.mock('../../../src/models/local.js', () => ({
   setWorkerFactory: vi.fn(),
   resetWorker: vi.fn(),
   embed: vi.fn(async (texts: string[]) => texts.map(() => new Float32Array(4).fill(0.5))),
+  getLocalModelId: () => 'MiniLM-L6-v2',
 }));
 vi.mock('../../../src/query/dot-wasm.js', () => ({
   loadDot: vi.fn(async () => (a: Float32Array, b: Float32Array) => {

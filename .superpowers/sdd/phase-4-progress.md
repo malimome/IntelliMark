@@ -47,3 +47,15 @@ Extended `src/models/router.ts` to route `embedQuery` through the remote client 
 1. Dynamic imports for `settings-secret.ts` and `remote-config.ts` add ~1 promise tick of overhead per call to `embedQuery`/`refreshModelId` on first load (module is cached after first import, so subsequent calls are synchronous once cached). Negligible in practice but worth noting for latency-sensitive paths.
 2. `_cachedModelId` is module-level state: if `refreshModelId()` is called concurrently (e.g., two contexts racing during bootstrap), both may compute the same value and write it — no race condition in outcome, but the second IDB round-trip is wasted.
 3. `getModelId()` returns a stale cached value if `refreshModelId()` has not been called yet (or if remote config changes at runtime without a subsequent `refreshModelId()` call). Callers that need the live value must call `refreshModelId()` first.
+
+## T5
+
+**Commit:** `237e48b`
+
+**Summary:**
+Rewrote `src/ui/options/sections/model.ts` from a static 3-span local badge into a full remote model configuration form: provider dropdown (OpenAI / Azure / Ollama / Generic) with PROVIDER_PRESETS auto-fill for empty fields on change; base URL, embed model, and chat model text inputs; masked API-key input with Show/Hide reveal toggle and Clear button (never fetches the raw key over RPC); Save (calls `remote-config-set` + `remote-key-set` when key is typed, clears field afterward); Test connection (calls `remote-test-connection`, shows `OK Nms` green / `Failed: …` red inline for 5 s); Enable remote model checkbox (reads/writes `feature-flag-get/set('REMOTE_MODEL')`) with form greyed-out when disabled. Added seven RPCs to `RpcMethodMap` (`remote-config-get/set`, `remote-key-set/clear`, `remote-test-connection`, `feature-flag-get/set`) and registered matching handlers in `src/background/index.ts` (config-get probes `hasRemoteApiKey`; test-connection uses a 10 s AbortController; config-set and key-set/clear all call `refreshModelId`). Added CSS for `.model-remote-section`, `.remote-form-field`, `.remote-key-row`, `.remote-form-actions`, `.model-test-result`. Extended `test/unit/ui/options/model.test.ts` with 12 new tests; created `test/unit/background/remote-handlers.test.ts` with 17 handler tests using `vi.hoisted` capture. All checks pass: tests (674 ✓), lint ✓, typecheck ✓, build ✓, size ✓ (options 11.9 KB gz, background 67.3 KB gz — both well under budget).
+
+**Concerns:**
+1. The form's initial load is async (two parallel RPCs on mount); if the page unloads before they resolve the `.then()` callback is a no-op — benign but worth noting for any future teardown logic.
+2. `remote-config-set` accepts any Partial fields including `provider` alone, which could leave a stale `baseUrl` / `embedModel` from a previously stored config for a different provider; callers must send all relevant fields together or clear the old config first.
+3. `remote-test-connection` runs a full `testConnection()` call (one HTTP round-trip to `/embeddings`) which consumes API quota; there is no rate-limiting on repeated button clicks.

@@ -44,4 +44,9 @@ describe('rpc round-trip', () => {
     startRpcServer();
     await expect(rpc<void>('boom')).rejects.toThrow('kaboom');
   });
+
+  it('rejects with unknown method for unregistered handlers', async () => {
+    startRpcServer();
+    await expect(rpc<void>('does-not-exist')).rejects.toThrow('unknown method');
+  });
 });

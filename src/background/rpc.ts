@@ -13,20 +13,18 @@ export function startRpcServer(): void {
   if (started) return;
   started = true;
   browser.runtime.onMessage.addListener(((msg: unknown, _sender: unknown, sendResponse: (r: unknown) => void) => {
-    if (isRpcRequest(msg)) {
-      const handler = handlers.get(msg.method);
-      if (!handler) {
-        const resp: RpcResponse = { ok: false, error: `unknown method: ${msg.method}` };
-        sendResponse(resp);
-      } else {
-        handler(...msg.args)
-          .then((value) => { sendResponse({ ok: true, value } satisfies RpcResponse); })
-          .catch((err) => {
-            const message = err instanceof Error ? err.message : String(err);
-            sendResponse({ ok: false, error: message } satisfies RpcResponse);
-          });
-      }
+    if (!isRpcRequest(msg)) return false;
+    const handler = handlers.get(msg.method);
+    if (!handler) {
+      sendResponse({ ok: false, error: `unknown method: ${msg.method}` } satisfies RpcResponse);
+      return false; // sync response
     }
-    return true; // keep channel open for async sendResponse
+    handler(...msg.args)
+      .then((value) => { sendResponse({ ok: true, value } satisfies RpcResponse); })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: message } satisfies RpcResponse);
+      });
+    return true; // async
   }) as Parameters<typeof browser.runtime.onMessage.addListener>[0]);
 }

@@ -44,3 +44,12 @@ export const SCORE_WEIGHTS = Object.freeze({
 export const TOP_DOMAINS_N = 8;
 export const TOP_FOLDERS_N = 6;
 export const GOLDEN_RECALL_TOLERANCE = 0.05;
+
+export const FEATURES = {
+  REMOTE_MODEL: false,
+  RERANK: false,
+  AUTOTAG: false,
+  TAB_DEDUP: false,
+} as const;
+
+export type FeatureName = keyof typeof FEATURES;

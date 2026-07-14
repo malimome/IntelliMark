@@ -21,6 +21,11 @@ export const META_KEYS = {
   // T11: sidebar (consumers wired in T11)
   SIDEBAR_ENABLED: 'sidebar_enabled',
   SIDEBAR_CONTEXT_URL: 'sidebar_context_url',
+  // T1: feature flags (consumers wired in T2-T11)
+  REMOTE_MODEL_ENABLED: 'feature_remote_model',
+  RERANK_ENABLED: 'feature_rerank',
+  AUTOTAG_ENABLED: 'feature_autotag',
+  TAB_DEDUP_ENABLED: 'feature_tab_dedup',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {

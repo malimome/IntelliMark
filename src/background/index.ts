@@ -1,11 +1,41 @@
 import { browser } from '../platform/index.js';
 import { log } from '../shared/log.js';
 import { registerHandler, startRpcServer } from './rpc.js';
+import { installBookmarksListeners } from '../indexer/producers/bookmarks.js';
+import { installHistoryListeners } from '../indexer/producers/history.js';
+import { installTabsListeners } from '../indexer/producers/tabs.js';
+import { installAlarms } from '../indexer/alarms.js';
+import { runBulkPassIfNeeded } from '../indexer/bulk-pass.js';
+import { startIndexerLoop } from '../indexer/worker-loop.js';
+import { registerDebugHandlers } from './debug-rpc.js';
 
-browser.runtime.onInstalled.addListener(() => log.info('installed'));
-browser.runtime.onStartup?.addListener?.(() => log.info('startup'));
+let started = false;
 
-registerHandler('ping', async () => 'pong');
-startRpcServer();
+function bootstrap(): void {
+  if (started) return;
+  started = true;
 
-log.info('background loaded');
+  registerHandler('ping', async () => 'pong');
+  registerDebugHandlers(registerHandler);
+  startRpcServer();
+
+  installBookmarksListeners();
+  installHistoryListeners();
+  installTabsListeners();
+  void installAlarms();
+
+  startIndexerLoop();
+
+  log.info('background bootstrapped');
+}
+
+browser.runtime.onInstalled.addListener(() => {
+  log.info('installed');
+  void runBulkPassIfNeeded();
+});
+browser.runtime.onStartup?.addListener?.(() => {
+  log.info('startup');
+  void runBulkPassIfNeeded();
+});
+
+bootstrap();

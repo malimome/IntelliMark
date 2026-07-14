@@ -14,6 +14,9 @@ importers:
       minisearch:
         specifier: ^7
         version: 7.2.0
+      wasm-feature-detect:
+        specifier: ^1.8.0
+        version: 1.8.0
       webextension-polyfill:
         specifier: ^0.12.0
         version: 0.12.0
@@ -1364,6 +1367,9 @@ packages:
     resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
     hasBin: true
 
+  wasm-feature-detect@1.8.0:
+    resolution: {integrity: sha512-zksaLKM2fVlnB5jQQDqKXXwYHLQUVH9es+5TOOHwGOVJOCeRBCiPjwSg+3tN2AdTCzjgli4jijCH290kXb/zWQ==}
+
   webextension-polyfill@0.12.0:
     resolution: {integrity: sha512-97TBmpoWJEE+3nFBQ4VocyCdLKfw54rFaJ6EVQYLBCXqCIpLSZkwGgASpv4oPt9gdKCJ80RJlcmNzNn008Ag6Q==}
 
@@ -2598,6 +2604,8 @@ snapshots:
       - msw
 
   wabt@1.0.39: {}
+
+  wasm-feature-detect@1.8.0: {}
 
   webextension-polyfill@0.12.0: {}
 

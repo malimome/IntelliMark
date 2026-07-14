@@ -52,29 +52,12 @@ describe('loadDot()', () => {
   });
 
   it('WASM path throws on length mismatch', async () => {
-    // Ensure we get the WASM path if SIMD is available; test throws either way
-    // because the WASM wrapper checks length, but even JS path should tolerate
-    // the test — we call loadDot() and verify calling with mismatched lengths
-    // throws when on the WASM path.
+    // Both WASM and JS paths must throw on length mismatch per DotFn contract
     const fn = await loadDot();
     const a = new Float32Array(4);
     const b = new Float32Array(8);
 
-    // Only the WASM wrapper throws; JS fallback silently uses a.length.
-    // Wrap so the test passes whether WASM or JS is active:
-    // If fn throws — great. If fn doesn't — it must still return a number.
-    // But per the spec the WASM wrapper MUST throw.  Check by probing a tiny
-    // length mismatch through a forced WASM path.
-    const simdModule = await import('wasm-feature-detect');
-    const hasSIMD = await simdModule.simd();
-
-    if (hasSIMD) {
-      // WASM wrapper enforces the length check
-      expect(() => fn(a, b)).toThrow('length mismatch');
-    } else {
-      // JS fallback: iterates a.length, no throw — just verify it returns number
-      expect(typeof fn(a, b)).toBe('number');
-    }
+    expect(() => fn(a, b)).toThrow('length mismatch');
   });
 
   it('returns a working function even when SIMD detection itself throws', async () => {

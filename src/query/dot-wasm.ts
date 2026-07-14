@@ -16,6 +16,7 @@ export type DotFn = (a: Float32Array, b: Float32Array) => number;
 
 /** Naive JS dot product — always available as a fallback. */
 function jsDot(a: Float32Array, b: Float32Array): number {
+  if (a.length !== b.length) throw new Error('length mismatch');
   let s = 0;
   for (let i = 0; i < a.length; i++) s += a[i] * b[i];
   return s;

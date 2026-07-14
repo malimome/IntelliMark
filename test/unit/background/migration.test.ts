@@ -10,6 +10,7 @@ vi.mock('../../../src/platform/index.js', () => ({
       local: {
         get: vi.fn(),
         remove: vi.fn(),
+        set: vi.fn(),
       },
     },
     bookmarks: {
@@ -32,6 +33,8 @@ describe('migration', () => {
     vi.mocked(browser.storage.local.get).mockReset();
     vi.mocked(browser.storage.local.remove).mockReset();
     vi.mocked(browser.storage.local.remove).mockResolvedValue(undefined);
+    vi.mocked(browser.storage.local.set).mockReset();
+    vi.mocked(browser.storage.local.set).mockResolvedValue(undefined);
     vi.mocked(browser.bookmarks.get).mockReset();
     vi.mocked(browser.bookmarks.get).mockResolvedValue([]);
   });
@@ -122,7 +125,7 @@ describe('migration', () => {
       expect(browser.storage.local.remove).not.toHaveBeenCalled();
     });
 
-    it('enqueues valid ids and preserves legacy key when some ids are missing', async () => {
+    it('enqueues valid ids and preserves only unresolved ids on partial failure', async () => {
       vi.mocked(browser.storage.local.get).mockResolvedValue({ bookmarks_index: ['ok1', 'ok2', 'gone'] });
       vi.mocked(browser.bookmarks.get).mockImplementation(async (id) => {
         const idStr = String(Array.isArray(id) ? id[0] : id);
@@ -135,6 +138,36 @@ describe('migration', () => {
 
       expect(result.enqueued).toBe(2);
       expect(browser.storage.local.remove).not.toHaveBeenCalled();
+      // bookmarks_index rewritten with only the unresolved id.
+      expect(browser.storage.local.set).toHaveBeenCalledWith({ bookmarks_index: ['gone'] });
+    });
+
+    it('does not re-enqueue already-migrated ids on second run', async () => {
+      // First run: 2 resolve, 1 fails. Second call to storage.local.get should
+      // return the rewritten (residual-only) blob.
+      const setCalls: Record<string, unknown>[] = [];
+      vi.mocked(browser.storage.local.set).mockImplementation(async (obj) => {
+        setCalls.push(obj as Record<string, unknown>);
+      });
+      vi.mocked(browser.storage.local.get)
+        .mockResolvedValueOnce({ bookmarks_index: ['ok1', 'ok2', 'gone'] })
+        .mockResolvedValueOnce({ bookmarks_index: ['gone'] });
+      vi.mocked(browser.bookmarks.get).mockImplementation(async (id) => {
+        const idStr = String(Array.isArray(id) ? id[0] : id);
+        if (idStr === 'ok1') return makeNode('ok1', 'https://ok1.com');
+        if (idStr === 'ok2') return makeNode('ok2', 'https://ok2.com');
+        return [] as unknown as Awaited<ReturnType<typeof browser.bookmarks.get>>;
+      });
+
+      const first = await runMigration();
+      expect(first.enqueued).toBe(2);
+
+      // Second run: only the still-unresolved id is retried; the 2 previous
+      // successes must NOT be re-enqueued.
+      const second = await runMigration();
+      expect(second.enqueued).toBe(0);
+      expect(vi.mocked(browser.bookmarks.get).mock.calls.filter(([id]) => String(id) === 'ok1').length).toBe(1);
+      expect(vi.mocked(browser.bookmarks.get).mock.calls.filter(([id]) => String(id) === 'ok2').length).toBe(1);
     });
 
     it('is a no-op when migration:v2:done marker is set', async () => {

@@ -49,14 +49,15 @@ async function sweep(opts: SweepOptions = {}): Promise<SweepReport> {
   const surviving = await items.query({});
   const usedVectorHashes = new Set(surviving.map((r) => r.vectorHash).filter(Boolean) as string[]);
 
-  // Include snippet-chunk vectorHashes for surviving items so they are not
-  // incorrectly treated as orphans and deleted.
-  for (const item of surviving) {
-    const snippet = await snippets.getByItemId(item.id);
-    if (snippet) {
-      for (const chunk of snippet.chunks) {
-        if (chunk.vectorHash) usedVectorHashes.add(chunk.vectorHash);
-      }
+  // Include snippet-chunk vectorHashes so they are not incorrectly treated as
+  // orphans and deleted. Single getAll() + one filter pass keeps this O(1) IDB
+  // transactions instead of O(surviving) sequential reads.
+  const survivingIds = new Set(surviving.map((r) => r.id));
+  const allSnippets = await snippets.getAll();
+  for (const snippet of allSnippets) {
+    if (!survivingIds.has(snippet.itemId)) continue;
+    for (const chunk of snippet.chunks) {
+      if (chunk.vectorHash) usedVectorHashes.add(chunk.vectorHash);
     }
   }
 

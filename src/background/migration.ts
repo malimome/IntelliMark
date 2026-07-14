@@ -117,7 +117,17 @@ export async function runMigration(): Promise<{ enqueued: number }> {
     }
     await meta.set(MIGRATION_V2_DONE_KEY, true);
   } else {
-    log.warn(`[migration] some ids were skipped — legacy key preserved for inspection`);
+    // Partial success: rewrite bookmarks_index to contain only the ids we
+    // failed to resolve. This prevents re-runs from re-enqueuing every
+    // already-migrated bookmark (and re-billing the user for autotag).
+    const resolvedIds = new Set(payloads.map((p) => p.id.replace(/^bookmark-/, '')));
+    const remaining = ids.filter((id) => !resolvedIds.has(id));
+    try {
+      await browser.storage.local.set({ bookmarks_index: remaining });
+      log.warn(`[migration] partial: ${payloads.length} migrated, ${remaining.length} ids preserved for retry`);
+    } catch (err) {
+      log.warn('[migration] failed to rewrite bookmarks_index with residual ids', { err: String(err) });
+    }
   }
 
   await meta.delete(META_KEYS.MIGRATION_PENDING);

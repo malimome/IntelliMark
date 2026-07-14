@@ -15,7 +15,11 @@ const ENTRY_POINTS = {
 const STATIC_COPIES = [
   { src: 'src/ui/popup/index.html', dst: 'ui/popup/index.html' },
   { src: 'src/ui/popup/styles.css', dst: 'ui/popup/styles.css' },
-  { src: 'assets', dst: 'assets' }
+  { src: 'assets', dst: 'assets' },
+  // WASM kernel for dot-wasm.ts — loader: {'.wasm': 'file'} rewrites the URL
+  // when the module is bundled; this static copy ensures the binary is present
+  // in dist/ unconditionally so web_accessible_resources can reference it.
+  { src: 'src/query/assets', dst: 'query/assets' }
 ];
 
 export async function buildFor(browserId) {
@@ -36,6 +40,9 @@ export async function buildFor(browserId) {
     target: 'es2022',
     platform: 'browser',
     sourcemap: true,
+    // Copy .wasm assets to a stable location and rewrite new URL(..., import.meta.url)
+    loader: { '.wasm': 'file' },
+    assetNames: 'query/assets/[name]',
     define: {
       __BROWSER__: JSON.stringify(browserId),
       __BUILD_ID__: JSON.stringify(buildId),

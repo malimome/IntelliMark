@@ -16,7 +16,8 @@
     "build:firefox": "node build/esbuild.config.mjs firefox",
     "build": "pnpm build:chromium && pnpm build:firefox",
     "package": "node build/package.mjs all",
-    "check:size": "node build/check-sizes.mjs"
+    "check:size": "node build/check-sizes.mjs",
+    "wasm:build": "node scripts/build-dot-wasm.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -36,6 +37,7 @@
   "dependencies": {
     "@xenova/transformers": "^2.17.0",
     "minisearch": "^7",
+    "wasm-feature-detect": "^1.8.0",
     "webextension-polyfill": "^0.12.0"
   }
 }

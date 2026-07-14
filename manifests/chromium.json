@@ -21,6 +21,7 @@
     "type": "module"
   },
   "permissions": ["bookmarks", "tabs", "history", "storage", "alarms", "scripting"],
+  "optional_host_permissions": ["<all_urls>"],
   "omnibox": { "keyword": "bts" },
   "commands": {
     "_execute_action": {

@@ -46,4 +46,7 @@ export interface RpcMethodMap {
   'search-settings-set': { args: [patch: Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>]; result: void };
   /** E2E-only: seeds test data; present only in builds with __E2E__=true. */
   'e2e-seed': { args: []; result: { seeded: number } };
+  // T5: snippet capture RPCs (handlers registered in T6/T8)
+  'snippet-set-enabled': { args: [enabled: boolean]; result: void };
+  'snippet-get-status': { args: []; result: { enabled: boolean; opportunistic: boolean; total: number; unfetchable: number } };
 }

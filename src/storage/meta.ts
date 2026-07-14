@@ -12,6 +12,14 @@ export const META_KEYS = {
   SEARCH_SCORE_FLOOR: 'search.scoreFloor',
   SEARCH_HALFLIFE_DAYS: 'search.halflifeDays',
   SEARCH_HISTORY_IN_ZERO_STATE: 'search.historyInZeroState',
+  // T5: snippet capture flags (consumers wired in T6/T8)
+  SNIPPET_ENABLED: 'snippet_enabled',
+  SNIPPET_OPPORTUNISTIC_ENABLED: 'snippet_opportunistic_enabled',
+  // T7: bulk-crawl resume state (consumers wired in T7)
+  CRAWL_CURSOR: 'crawl_cursor',
+  CRAWL_PROGRESS: 'crawl_progress',
+  // T11: sidebar (consumers wired in T11)
+  SIDEBAR_ENABLED: 'sidebar_enabled',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {

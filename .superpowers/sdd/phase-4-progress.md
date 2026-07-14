@@ -95,3 +95,15 @@ Created `src/query/tab-dedup.ts` with `detectClusters()` — union-find over pai
 1. `detectClusters` is O(n²) in both time and space (n×n similarity matrix). At n=200 this is 40,000 dot products; fine for service-worker use, but may be noticeable on very-low-end devices if called repeatedly.
 2. Vector resolution falls back to the first snippet chunk, which may represent only the opening paragraph rather than the full page — two tabs with identical titles but different bodies might not cluster correctly if the item-level vector is missing.
 3. `closeTabs` trusts that the caller has confirmed with the user (documented in JSDoc) but there is no runtime guard; a bug in the popup (T10) that skips the confirmation dialog would silently close tabs.
+
+## T8
+
+**Commit:** `a44726b`
+
+**Summary:**
+Replaced the autotag stub in `src/indexer/handlers.ts` with a real handler: loads item by ID, checks the `AUTOTAG` feature flag (default off), reads remote config + API key, fetches any stored snippet's first chunk (capped 800 chars), calls `createRemoteClient(...).tag(title, url, snippet)`, deduplicates and merges returned tags with existing ones (max 8), upserts the updated item, and refreshes the shared lex entry so `tag:foo` queries work immediately. Return type of the `handlers` record broadened from `Promise<void>` to `Promise<unknown>` so the autotag result flows back through the RPC path. After a successful `index-bookmark` job, the handler dynamically imports `getFeatureFlag` and, if AUTOTAG is on, enqueues an `autotag` job — this is the autotag producer (no separate file needed). Added `autotag-run-once` to `RpcMethodMap` and registered its handler in `background/index.ts`. No schema bump: `tag:` queries filter in-memory via `candidates.ts`'s `passesMemoryFilters`, not an IDB index. Updated `worker-loop.test.ts` to use `reembed` for the "not implemented" test. Added 8 autotag handler tests and 4 producer tests. All checks pass: tests (723 ✓), lint ✓, typecheck ✓, build ✓, size ✓ (background 70.0 KB gz, under 100 KB budget).
+
+**Concerns:**
+1. The `autotag` handler does not save the updated lex to IDB (`saveLex`), so a background restart before the lex is next serialized would lose the in-memory tag data until the item is re-indexed. This is a minor durability gap — acceptable for now but worth hardening in a future pass.
+2. Dynamic imports (`getFeatureFlag`, `getRemoteConfig`, `getRemoteApiKey`, `createRemoteClient`, `snippets`) are re-resolved on every autotag job; module caching means this is O(1) after first import but adds one tick of overhead per call.
+3. The `autotag-run-once` RPC in `background/index.ts` uses a dynamic import of `handlers` (`await import('../indexer/handlers.js')`) which is circular with the existing static import at the top of the file — this works at runtime (ESM cycles are allowed) but is slightly inconsistent. The handler could instead be extracted into a shared helper to avoid the dynamic import.

@@ -22,3 +22,19 @@ export const EVICT_WEIGHTS = Object.freeze({
 export const MAX_EMBED_BATCH = 8;
 
 export const HISTORY_DEBOUNCE_MS = 5 * 60 * 1000;
+
+export const QUERY_DEBOUNCE_MS = 80;
+export const SCORE_FLOOR = 0.25;
+export const TIME_DECAY_HALFLIFE_DAYS = 30;
+export const DEDUP_KEY = 'canonicalUrl' as const;
+export const SCORE_WEIGHTS = Object.freeze({
+  semantic: 1.00,
+  lex: 0.60,
+  title_prefix: 0.20,
+  source: { bookmark: 0.15, tab: 0.10, history: 0.05 },
+  recency: 0.20,
+  domain_boost: 0.05,
+});
+export const TOP_DOMAINS_N = 8;
+export const TOP_FOLDERS_N = 6;
+export const GOLDEN_RECALL_TOLERANCE = 0.05;

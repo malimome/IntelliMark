@@ -1,0 +1,65 @@
+import { build } from 'esbuild';
+import { cp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const ENTRY_POINTS = {
+  'background/index': 'src/background/index.ts',
+  'ui/popup/main': 'src/ui/popup/main.ts'
+};
+
+const STATIC_COPIES = [
+  { src: 'src/ui/popup/index.html', dst: 'ui/popup/index.html' },
+  { src: 'src/ui/popup/styles.css', dst: 'ui/popup/styles.css' },
+  { src: 'assets', dst: 'assets' }
+];
+
+export async function buildFor(browserId) {
+  if (!['chromium', 'firefox'].includes(browserId)) {
+    throw new Error(`Unknown browser: ${browserId}`);
+  }
+  const outdir = resolve(ROOT, 'dist', browserId);
+  await rm(outdir, { recursive: true, force: true });
+  await mkdir(outdir, { recursive: true });
+
+  const buildId = new Date().toISOString();
+
+  await build({
+    entryPoints: Object.entries(ENTRY_POINTS).map(([out, file]) => ({ in: file, out })),
+    outdir,
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    platform: 'browser',
+    sourcemap: true,
+    define: {
+      __BROWSER__: JSON.stringify(browserId),
+      __BUILD_ID__: JSON.stringify(buildId),
+      __MODEL_ID__: JSON.stringify('unset')
+    },
+    logLevel: 'info'
+  });
+
+  // Copy static assets
+  for (const { src, dst } of STATIC_COPIES) {
+    const from = resolve(ROOT, src);
+    const to = resolve(outdir, dst);
+    if (!existsSync(from)) continue;
+    await mkdir(dirname(to), { recursive: true });
+    await cp(from, to, { recursive: true });
+  }
+
+  // Copy manifest verbatim
+  const manifestSrc = resolve(ROOT, 'manifests', `${browserId}.json`);
+  const manifest = await readFile(manifestSrc, 'utf8');
+  await writeFile(resolve(outdir, 'manifest.json'), manifest);
+}
+
+// CLI entry — pathToFileURL handles spaces and platform differences
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const browserArg = process.argv[2];
+  await buildFor(browserArg);
+}

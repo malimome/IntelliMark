@@ -31,7 +31,7 @@
 ## Task 1: Toolchain bootstrap
 
 **Files:**
-- Create: `package.json`, `.nvmrc`, `pnpm-lock.yaml` (via `pnpm install`), `.gitignore`, `tsconfig.json`, `tsconfig.build.json`
+- Create: `package.json`, `.nvmrc`, `pnpm-lock.yaml` (via `pnpm install`), `.gitignore`, `tsconfig.json`
 
 **Interfaces:**
 - Consumes: nothing.

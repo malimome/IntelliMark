@@ -19,6 +19,7 @@ import { installStartupWarm } from './warm.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
+import * as settings from './settings.js';
 
 let started = false;
 let readyResolve!: () => void;
@@ -54,7 +55,14 @@ async function bootstrap(): Promise<void> {
     const dot = await loadDot();
 
     // Wire query engine singletons.
-    initEngine({ lex, dot });
+    initEngine({
+      lex,
+      dot,
+      getSettings: async () => {
+        const s = await settings.searchSettingsGet();
+        return { scoreFloor: s.scoreFloor, halflifeDays: s.halflifeDays };
+      },
+    });
 
     // Share the lex instance with the indexer so writes keep it in sync.
     setSharedLex(lex);
@@ -73,6 +81,17 @@ async function bootstrap(): Promise<void> {
     registerHandler('force-navigate', async (id) => actions.forceNavigate(id as string));
     registerHandler('wizard-bookmark-count', async () => wizard.getBookmarkCount());
     registerHandler('wizard-start-index', async () => wizard.startBulkIndex());
+
+    // Settings RPCs (T15)
+    registerHandler('sources-get', async () => settings.sourcesGet());
+    registerHandler('sources-toggle', async (source, enabled) =>
+      settings.sourcesToggle(source as import('../shared/item-types.js').Source, enabled as boolean));
+    registerHandler('storage-usage', async () => settings.storageUsage());
+    registerHandler('storage-set-budget', async (bytes) => settings.storageSetBudget(bytes as number));
+    registerHandler('clear-all', async () => settings.clearAll());
+    registerHandler('search-settings-get', async () => settings.searchSettingsGet());
+    registerHandler('search-settings-set', async (patch) =>
+      settings.searchSettingsSet(patch as Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>));
 
     installOmnibox();
     installStartupWarm();

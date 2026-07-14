@@ -9,6 +9,7 @@ export interface LexIndex {
   serialize(): Uint8Array;
   deserialize(bytes: Uint8Array): void;
   size(): number;
+  clear(): void;
 }
 
 type LexDoc = { id: string; title: string; url: string; tags: string };
@@ -57,6 +58,10 @@ export function createLex(): LexIndex {
 
     size() {
       return ms.documentCount;
+    },
+
+    clear() {
+      ms.removeAll();
     },
   };
 }

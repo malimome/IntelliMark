@@ -14,6 +14,11 @@
       "128": "assets/icons/im128.png"
     }
   },
+  "options_ui": {
+    "page": "ui/options/index.html",
+    "open_in_tab": false,
+    "browser_style": false
+  },
   "background": {
     "scripts": ["background/index.js"],
     "type": "module"

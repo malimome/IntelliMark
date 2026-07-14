@@ -15,4 +15,8 @@ async function getByHash(_hash: string): Promise<undefined> {
   return undefined;
 }
 
-export const snippets = { getOrPut, getByHash };
+async function count(): Promise<number> {
+  return 0; // snippets store deferred to Phase 3
+}
+
+export const snippets = { getOrPut, getByHash, count };

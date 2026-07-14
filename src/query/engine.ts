@@ -6,7 +6,7 @@ import { embedQuery } from '../models/router.js';
 import type { LexIndex } from './lex.js';
 import type { DotFn } from './dot-wasm.js';
 import type { Source } from '../shared/item-types.js';
-import { SCORE_FLOOR, DEDUP_KEY } from '../shared/config.js';
+import { SCORE_FLOOR, DEDUP_KEY, SEARCH_SETTINGS_DEFAULT } from '../shared/config.js';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -38,10 +38,16 @@ export type SearchResponse = { results: RankedResult[]; trace: QueryTrace };
 
 let lex: LexIndex | undefined;
 let dot: DotFn | undefined;
+let getSearchSettings: (() => Promise<{ scoreFloor: number; halflifeDays: number }>) | undefined;
 
-export function initEngine(deps: { lex: LexIndex; dot: DotFn }): void {
+export function initEngine(deps: {
+  lex: LexIndex;
+  dot: DotFn;
+  getSettings?: () => Promise<{ scoreFloor: number; halflifeDays: number }>;
+}): void {
   lex = deps.lex;
   dot = deps.dot;
+  getSearchSettings = deps.getSettings;
 }
 
 /** Exposed only for test isolation — not part of the public API. */
@@ -49,6 +55,7 @@ export const __test__ = {
   reset(): void {
     lex = undefined;
     dot = undefined;
+    getSearchSettings = undefined;
   },
 };
 
@@ -73,6 +80,17 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
 
   const limit = opts?.limit ?? 20;
   const now = opts?.now ?? Date.now();
+
+  // Resolve per-search settings (optional override from stored meta)
+  let scoreFloor: number = SEARCH_SETTINGS_DEFAULT.scoreFloor;
+  if (getSearchSettings) {
+    try {
+      const s = await getSearchSettings();
+      if (s) scoreFloor = s.scoreFloor;
+    } catch {
+      // ignore — fall back to default
+    }
+  }
 
   // 1. performance.mark (best-effort)
   let markSuccess = false;
@@ -147,7 +165,7 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
   });
 
   // 15. Drop below floor
-  const aboveFloor = deduped.filter(r => r.score >= SCORE_FLOOR);
+  const aboveFloor = deduped.filter(r => r.score >= scoreFloor);
 
   // 16. Slice
   const sliced = aboveFloor.slice(0, limit);

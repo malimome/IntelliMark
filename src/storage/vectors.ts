@@ -100,4 +100,14 @@ async function listHashes(): Promise<string[]> {
   });
 }
 
-export const vectors = { get, getOrPut, delete: del, listHashes };
+async function count(): Promise<number> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vectors', 'readonly');
+    const req = tx.objectStore('vectors').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export const vectors = { get, getOrPut, delete: del, listHashes, count };

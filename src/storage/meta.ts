@@ -5,6 +5,13 @@ export const META_KEYS = {
   INSTALL_ID: 'installId',
   LAST_BULK_PASS_AT: 'lastBulkPassAt',
   MIGRATION_PENDING: 'migrationPending',
+  SOURCE_ENABLED_BOOKMARK: 'source-enabled.bookmark',
+  SOURCE_ENABLED_HISTORY: 'source-enabled.history',
+  SOURCE_ENABLED_TAB: 'source-enabled.tab',
+  STORAGE_BUDGET_BYTES: 'storageBudgetBytes',
+  SEARCH_SCORE_FLOOR: 'search.scoreFloor',
+  SEARCH_HALFLIFE_DAYS: 'search.halflifeDays',
+  SEARCH_HISTORY_IN_ZERO_STATE: 'search.historyInZeroState',
 } as const;
 
 async function get<T>(key: string): Promise<T | undefined> {

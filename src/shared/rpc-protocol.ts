@@ -24,4 +24,11 @@ export interface RpcMethodMap {
   'force-navigate': { args: [id: string]; result: { tabId: number } };
   'wizard-bookmark-count': { args: []; result: number };
   'wizard-start-index': { args: []; result: { enqueued: number } };
+  'sources-toggle': { args: [source: import('../shared/item-types.js').Source, enabled: boolean]; result: void };
+  'sources-get': { args: []; result: Record<import('../shared/item-types.js').Source, boolean> };
+  'storage-usage': { args: []; result: { items: number; vectors: number; snippets: number; totalBytes: number; budgetBytes: number } };
+  'storage-set-budget': { args: [bytes: number]; result: void };
+  'clear-all': { args: []; result: void };
+  'search-settings-get': { args: []; result: { scoreFloor: number; halflifeDays: number; historyInZeroState: boolean } };
+  'search-settings-set': { args: [patch: Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>]; result: void };
 }

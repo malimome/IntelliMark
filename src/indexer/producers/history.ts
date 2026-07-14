@@ -2,6 +2,7 @@ import { browser as defaultBrowser } from '../../platform/index.js';
 import { HISTORY_DEBOUNCE_MS } from '../../shared/config.js';
 import { items } from '../../storage/items.js';
 import { jobs } from '../../storage/jobs.js';
+import { meta, META_KEYS } from '../../storage/meta.js';
 import { canonicalize } from '../canonicalize.js';
 import { log } from '../../shared/log.js';
 
@@ -11,6 +12,7 @@ const pending = new Map<string, { title: string; url: string; timer: ReturnType<
 
 export function installHistoryListeners(b: Browser = defaultBrowser): void {
   b.history.onVisited.addListener(async (item) => {
+    if (await meta.get<boolean>(META_KEYS.SOURCE_ENABLED_HISTORY) === false) return;
     const url = item.url ?? '';
     const title = item.title ?? url;
     if (!url) return;

@@ -26,6 +26,12 @@ export const HISTORY_DEBOUNCE_MS = 5 * 60 * 1000;
 export const QUERY_DEBOUNCE_MS = 80;
 export const SCORE_FLOOR = 0.25;
 export const TIME_DECAY_HALFLIFE_DAYS = 30;
+
+export const SEARCH_SETTINGS_DEFAULT = Object.freeze({
+  scoreFloor: SCORE_FLOOR,
+  halflifeDays: TIME_DECAY_HALFLIFE_DAYS,
+  historyInZeroState: false,
+});
 export const DEDUP_KEY = 'canonicalUrl' as const;
 export const SCORE_WEIGHTS = Object.freeze({
   semantic: 1.00,

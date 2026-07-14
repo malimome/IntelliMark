@@ -1,5 +1,6 @@
 import { browser as defaultBrowser } from '../../platform/index.js';
 import { jobs } from '../../storage/jobs.js';
+import { meta, META_KEYS } from '../../storage/meta.js';
 import { canonicalize } from '../canonicalize.js';
 import { log } from '../../shared/log.js';
 
@@ -7,6 +8,7 @@ type Browser = typeof defaultBrowser;
 
 export function installTabsListeners(b: Browser = defaultBrowser): void {
   b.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    if (await meta.get<boolean>(META_KEYS.SOURCE_ENABLED_TAB) === false) return;
     if (changeInfo.status !== 'complete') return;
     const url = tab.url ?? '';
     const title = tab.title ?? url;

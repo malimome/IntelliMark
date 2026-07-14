@@ -12,6 +12,8 @@ describe('budget.sweep', () => {
     await items.upsert({ id: 'c', source: 'tab', url: 'https://c.com/', title: 'C', createdAt: now, visitCount: 1, byteSize: 1024 });
     const rep = await budget.sweep({ budgetBytes: 2048 });
     expect(rep.deletedItems).toBeGreaterThanOrEqual(1);
+    expect(rep.evictedItemIds).toHaveLength(rep.deletedItems);
+    expect(rep.evictedItemIds.every((id) => typeof id === 'string')).toBe(true);
     const remaining = await items.query({});
     expect(remaining.find((r) => r.id === 'b')).toBeDefined(); // bookmark preferred
   });

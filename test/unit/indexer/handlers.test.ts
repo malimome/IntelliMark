@@ -1,10 +1,22 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { handlers, setSharedLex, getSharedLex } from '../../../src/indexer/handlers.js';
 import { createLex } from '../../../src/query/lex.js';
 import { loadLex } from '../../../src/storage/lex.js';
+import * as lexStorage from '../../../src/storage/lex.js';
+import * as budgetModule from '../../../src/storage/budget.js';
 import { setWorkerFactory, resetWorker } from '../../../src/models/local.js';
 import type { WorkerLike, EmbedRequest, EmbedResponse } from '../../../src/models/protocol.js';
 import type { IndexPayload } from '../../../src/indexer/handlers.js';
+
+vi.mock('../../../src/storage/lex.js', async () => {
+  const actual = await vi.importActual<typeof import('../../../src/storage/lex.js')>('../../../src/storage/lex.js');
+  return { ...actual, saveLex: vi.fn(actual.saveLex) };
+});
+
+vi.mock('../../../src/storage/budget.js', async () => {
+  const actual = await vi.importActual<typeof import('../../../src/storage/budget.js')>('../../../src/storage/budget.js');
+  return { ...actual, budget: { sweep: vi.fn(actual.budget.sweep) } };
+});
 
 function fakeWorker(): WorkerLike {
   const listeners = new Set<(ev: MessageEvent<EmbedResponse>) => void>();
@@ -31,6 +43,7 @@ beforeEach(() => {
   setWorkerFactory(fakeWorker);
   // Reset shared lex between tests
   setSharedLex(undefined);
+  vi.clearAllMocks();
 });
 
 const BOOKMARK_PAYLOAD: IndexPayload = {
@@ -135,5 +148,50 @@ describe('handlers lex hook', () => {
     await handlers['index-bookmark'](BOOKMARK_PAYLOAD);
 
     expect(lex.size()).toBe(1);
+  });
+});
+
+describe('lru-sweep lex sync', () => {
+  it('removes evicted ids from shared lex and persists', async () => {
+    const lex = createLex();
+    lex.add({ id: 'id1', title: 'Alpha', url: 'https://alpha.com' });
+    lex.add({ id: 'id2', title: 'Beta', url: 'https://beta.com' });
+    lex.add({ id: 'id3', title: 'Gamma', url: 'https://gamma.com' });
+    setSharedLex(lex);
+    expect(lex.size()).toBe(3);
+
+    vi.mocked(budgetModule.budget.sweep).mockResolvedValueOnce({
+      deletedItems: 2,
+      deletedVectors: 0,
+      deletedSnippets: 0,
+      bytesFreed: 2048,
+      evictedItemIds: ['id1', 'id2'],
+    });
+
+    await handlers['lru-sweep']({});
+
+    expect(lex.size()).toBe(1);
+    expect(lex.search('alpha', 10)).toHaveLength(0);
+    expect(lex.search('beta', 10)).toHaveLength(0);
+    expect(lex.search('gamma', 10).length).toBeGreaterThan(0);
+
+    // Persistence check
+    const bytes = await loadLex();
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    const lex2 = createLex();
+    lex2.deserialize(bytes!);
+    expect(lex2.size()).toBe(1);
+    expect(lex2.search('gamma', 10)[0].id).toBe('id3');
+  });
+});
+
+describe('saveLex failure propagation', () => {
+  it('index-bookmark rejects when saveLex rejects (worker-loop retry contract)', async () => {
+    const lex = createLex();
+    setSharedLex(lex);
+
+    vi.mocked(lexStorage.saveLex).mockRejectedValueOnce(new Error('IDB write failed'));
+
+    await expect(handlers['index-bookmark'](BOOKMARK_PAYLOAD)).rejects.toThrow('IDB write failed');
   });
 });

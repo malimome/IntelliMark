@@ -8,6 +8,7 @@ export type SweepReport = {
   deletedVectors: number;
   deletedSnippets: number;
   bytesFreed: number;
+  evictedItemIds: string[];
 };
 
 export type SweepOptions = { budgetBytes?: number; now?: number };
@@ -28,6 +29,7 @@ async function sweep(opts: SweepOptions = {}): Promise<SweepReport> {
 
   let deletedItems = 0;
   let bytesFreed = 0;
+  const evictedItemIds: string[] = [];
 
   if (total > budgetBytes) {
     const sorted = [...all].sort((a, b) => evictScore(a, now) - evictScore(b, now));
@@ -35,6 +37,7 @@ async function sweep(opts: SweepOptions = {}): Promise<SweepReport> {
     for (const row of sorted) {
       if (remaining <= budgetBytes) break;
       await items.delete(row.id);
+      evictedItemIds.push(row.id);
       remaining -= row.byteSize ?? 0;
       bytesFreed += row.byteSize ?? 0;
       deletedItems += 1;
@@ -53,7 +56,7 @@ async function sweep(opts: SweepOptions = {}): Promise<SweepReport> {
     }
   }
 
-  return { deletedItems, deletedVectors, deletedSnippets: 0, bytesFreed };
+  return { deletedItems, deletedVectors, deletedSnippets: 0, bytesFreed, evictedItemIds };
 }
 
 export const budget = { sweep };

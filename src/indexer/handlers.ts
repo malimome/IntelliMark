@@ -83,7 +83,14 @@ export const handlers: Record<JobType, (payload: unknown) => Promise<void>> = {
       console.warn('[handlers] shared lex not yet initialised — skipping lex remove for', id);
     }
   },
-  'lru-sweep': async () => { await budget.sweep({}); },
+  'lru-sweep': async () => {
+    const report = await budget.sweep({});
+    const lex = getSharedLex();
+    if (lex && report.evictedItemIds.length > 0) {
+      for (const id of report.evictedItemIds) lex.remove(id);
+      await saveLex(lex.serialize());
+    }
+  },
   'snippet-opportunistic': async () => { throw new NotImplementedError('Phase 3+'); },
   'autotag': async () => { throw new NotImplementedError('Phase 3+'); },
   'reembed': async () => { throw new NotImplementedError('Phase 3+'); },

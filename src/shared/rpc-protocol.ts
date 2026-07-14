@@ -78,4 +78,12 @@ export interface RpcMethodMap {
   // T10: export / import profile
   'export-profile': { args: []; result: { json: string } };
   'import-profile': { args: [json: string, merge?: boolean]; result: { items: number; vectors: number; snippets: number; skipped: number; reembedEnqueued: number } };
+  // T5 (P4): remote model configuration + feature flags
+  'remote-config-get': { args: []; result: { provider: import('../storage/settings-secret.js').RemoteProvider; baseUrl: string; embedModel: string; chatModel: string; hasKey: boolean } | null };
+  'remote-config-set': { args: [patch: { provider?: import('../storage/settings-secret.js').RemoteProvider; baseUrl?: string; embedModel?: string; chatModel?: string }]; result: void };
+  'remote-key-set': { args: [provider: import('../storage/settings-secret.js').RemoteProvider, key: string]; result: void };
+  'remote-key-clear': { args: [provider: import('../storage/settings-secret.js').RemoteProvider]; result: void };
+  'remote-test-connection': { args: []; result: { ok: boolean; latencyMs: number; error?: string } };
+  'feature-flag-get': { args: [name: import('../shared/config.js').FeatureName]; result: boolean };
+  'feature-flag-set': { args: [name: import('../shared/config.js').FeatureName, enabled: boolean]; result: void };
 }

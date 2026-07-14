@@ -29,6 +29,10 @@ import { meta, META_KEYS } from '../storage/meta.js';
 import { snippets } from '../storage/snippets.js';
 import { registerSidebarHandlers } from './sidebar-handlers.js';
 import * as profileIo from './profile-io.js';
+import { getRemoteConfig, setRemoteConfig } from '../storage/remote-config.js';
+import { getRemoteApiKey, setRemoteApiKey, clearRemoteApiKey, hasRemoteApiKey } from '../storage/settings-secret.js';
+import { createRemoteClient } from '../models/remote.js';
+import { getFeatureFlag, setFeatureFlag } from '../shared/features.js';
 
 declare const __E2E__: boolean;
 
@@ -121,6 +125,52 @@ async function bootstrap(): Promise<void> {
     registerHandler('import-profile', async (json, merge) => {
       const dump = JSON.parse(json as string) as profileIo.ProfileDump;
       return profileIo.loadProfile(dump, { merge: (merge as boolean | undefined) });
+    });
+
+    // T5 (P4): remote model configuration RPCs
+    registerHandler('remote-config-get', async () => {
+      const cfg = await getRemoteConfig();
+      if (!cfg) return null;
+      const hasKey = await hasRemoteApiKey(cfg.provider);
+      return { ...cfg, hasKey };
+    });
+    registerHandler('remote-config-set', async (patch) => {
+      await setRemoteConfig(patch as import('../storage/remote-config.js').StoredRemoteConfig);
+      await refreshModelId();
+    });
+    registerHandler('remote-key-set', async (provider, key) => {
+      await setRemoteApiKey(
+        provider as import('../storage/settings-secret.js').RemoteProvider,
+        key as string,
+      );
+      await refreshModelId();
+    });
+    registerHandler('remote-key-clear', async (provider) => {
+      await clearRemoteApiKey(provider as import('../storage/settings-secret.js').RemoteProvider);
+      await refreshModelId();
+    });
+    registerHandler('remote-test-connection', async () => {
+      const cfg = await getRemoteConfig();
+      if (!cfg) return { ok: false, latencyMs: 0, error: 'not-configured' };
+      const apiKey = await getRemoteApiKey(cfg.provider);
+      if (!apiKey) return { ok: false, latencyMs: 0, error: 'not-configured' };
+      const ctrl = new AbortController();
+      const timeoutId = setTimeout(() => ctrl.abort(), 10_000);
+      try {
+        return await createRemoteClient({ ...cfg, apiKey }).testConnection(ctrl.signal);
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    });
+    // T5 (P4): feature-flag RPCs
+    registerHandler('feature-flag-get', async (name) => {
+      return getFeatureFlag(name as import('../shared/config.js').FeatureName);
+    });
+    registerHandler('feature-flag-set', async (name, enabled) => {
+      await setFeatureFlag(
+        name as import('../shared/config.js').FeatureName,
+        enabled as boolean,
+      );
     });
 
     // Snippet RPCs (T6/T8)

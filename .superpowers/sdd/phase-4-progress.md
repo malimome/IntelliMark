@@ -131,3 +131,15 @@ Created `src/ui/popup/dedup-banner.ts` exporting `installDedupBanner(hooks)` —
 1. `window.confirm` is used for the tab-close guard, which is blocked by many browsers when the popup is not the focused window. Users who open the popup as a pinned tab may see the confirm dialog behave unexpectedly.
 2. The representative is chosen by lexicographic `itemId` sort (from T9's `detectClusters`); this may not always be the most "important" tab from the user's perspective, but it is deterministic and stable.
 3. The `window.focus` debounce at 500 ms means that rapid focus/blur cycles (e.g. switching between popup and a tab multiple times quickly) will coalesce into a single refresh, which is the desired behavior but may feel slightly stale on slow RPC responses.
+
+## T12
+
+**Commit:** `722be47`
+
+**Summary:**
+Created offline re-rank benchmark harness. Added `test/eval/fixtures/rerank-fixtures.json` (10 query→candidates→expectedTop1/Top3 scenarios: 8 needing re-rank uplift + 2 already-optimal negative cases) and `test/eval/fixtures/rerank-responses.json` (canned re-ranked id lists keyed by query). Created `test/eval/rerank.eval.ts` — a vitest suite (`.eval.ts` suffix, not `.test.ts`) with 3 assertions: prints per-fixture summary table, asserts re-rank top-1 accuracy (1.00) strictly beats baseline (0.20), asserts re-rank top-3 recall (1.00) strictly beats baseline (0.53). Added `vitest.eval.config.ts` that includes both `*.test.ts` and `*.eval.ts` in `test/eval/`. Updated `pnpm test:eval` to `vitest run --config vitest.eval.config.ts`. Added `exclude: ['test/eval/**/*.eval.ts']` to `vitest.config.ts` for explicit documentation. Supports `RUN_REAL=1 REMOTE_BASE_URL=… REMOTE_API_KEY=… REMOTE_CHAT_MODEL=…` for live endpoint runs (key never logged). Also fixed pre-existing `@typescript-eslint/no-unused-vars` lint error in `handlers-autotag.test.ts` (T8 oversight). All checks pass: default tests 742 ✓ (unchanged), eval tests 10 ✓, lint ✓, typecheck ✓, build ✓.
+
+**Concerns:**
+1. The 10-fixture corpus is signal-only: it catches a completely broken re-rank pipeline but cannot distinguish between model quality tiers. Expanding to 30-50 fixtures before using this as a release gate would increase statistical confidence.
+2. Canned responses in `rerank-responses.json` represent a hypothetical ideal model; they do not validate that any specific live endpoint achieves this ordering. Periodic `RUN_REAL=1` runs are recommended to keep the harness honest.
+3. The `beforeAll` in `rerank.eval.ts` clears the LRU cache before each fixture call via `_clearRerankCacheForTest()` — this is the correct pattern but means the harness bypasses cache hit paths. A future test could specifically exercise the cache-hit branch in a benchmark context.

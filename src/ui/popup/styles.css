@@ -1,2 +1,5 @@
 body { font: 13px system-ui, sans-serif; margin: 12px; min-width: 320px; }
 #status { margin: 0; }
+#debug { margin-top: 0.75rem; font-size: 0.85rem; }
+#titles { padding-left: 1.25rem; margin: 0.25rem 0 0; }
+#titles li { line-height: 1.3; }

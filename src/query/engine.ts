@@ -74,14 +74,14 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
   const now = opts?.now ?? Date.now();
 
   // 1. performance.mark (best-effort)
-  const startedAt = (() => {
-    try {
-      performance.mark('q-start');
-      return performance.now();
-    } catch {
-      return Date.now();
-    }
-  })();
+  let markSuccess = false;
+  try {
+    performance.mark('q-start');
+    markSuccess = true;
+  } catch {
+    // fallback: will use Date.now clock
+  }
+  const startedAt = markSuccess ? null : Date.now();
 
   // 2–3. Rewrite + parse filters
   const rewrite = rewriteQuery(raw);
@@ -130,10 +130,13 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     now,
   });
 
-  // 12. Sort descending
+  // 12. Abort check (contract: every await boundary)
+  if (opts?.signal?.aborted) throwAbortError();
+
+  // 13. Sort descending
   scoredAll.sort((a, b) => b.score - a.score);
 
-  // 13. Dedup by canonicalUrl — keep first (highest-scoring due to sort)
+  // 14. Dedup by canonicalUrl — keep first (highest-scoring due to sort)
   const seen = new Set<string>();
   const deduped = scoredAll.filter(r => {
     const key = (r.item as Record<string, unknown>)[DEDUP_KEY] as string;
@@ -142,13 +145,13 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     return true;
   });
 
-  // 14. Drop below floor
+  // 15. Drop below floor
   const aboveFloor = deduped.filter(r => r.score >= SCORE_FLOOR);
 
-  // 15. Slice
+  // 16. Slice
   const sliced = aboveFloor.slice(0, limit);
 
-  // 16. Build RankedResult[]
+  // 17. Build RankedResult[]
   const results: RankedResult[] = sliced.map(r => ({
     id: r.item.id,
     source: r.item.source,
@@ -159,7 +162,7 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
     matchedFactors: FACTOR_KEYS.filter(k => r.factors[k] >= FACTOR_THRESHOLD),
   }));
 
-  // 17–18. Build trace + return
+  // 18. Build trace + return
   return {
     results,
     trace: {
@@ -174,11 +177,16 @@ export async function search(raw: string, opts?: SearchOptions): Promise<SearchR
 
 // ─── Timing helper ────────────────────────────────────────────────────────────
 
-function elapsedMs(startedAt: number): number {
-  try {
-    const measure = performance.measure('q', 'q-start');
-    return measure.duration;
-  } catch {
-    return Math.max(0, performance.now() - startedAt);
+function elapsedMs(startedAt: number | null): number {
+  // If we used performance.mark, try to measure with performance API
+  if (startedAt === null) {
+    try {
+      const measure = performance.measure('q', 'q-start');
+      return measure.duration;
+    } catch {
+      return 0;
+    }
   }
+  // Fallback: use Date.now() on both endpoints
+  return Math.max(0, Date.now() - startedAt);
 }

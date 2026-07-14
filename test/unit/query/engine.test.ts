@@ -234,5 +234,7 @@ describe('engine', () => {
     for (const f of top.matchedFactors) {
       expect(validNames).toContain(f);
     }
+    // domain_boost should be absent: no boostedDomains configured, so all items have 0 domain_boost
+    expect(top.matchedFactors).not.toContain('domain_boost');
   });
 });

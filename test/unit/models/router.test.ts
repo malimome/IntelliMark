@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// embedQuery — routing
+// embedQuery — always local
 // ---------------------------------------------------------------------------
 
 describe('models/router', () => {
@@ -76,7 +76,7 @@ describe('models/router', () => {
     expect(mockCreateRemoteClient).not.toHaveBeenCalled();
   });
 
-  it('embedQuery falls back to local when flag on but no remote config', async () => {
+  it('embedQuery stays local when REMOTE_MODEL flag is on but no remote config', async () => {
     mockGetFeatureFlag.mockResolvedValue(true);
     mockGetRemoteConfig.mockResolvedValue(null);
     const v = await embedQuery('hello');
@@ -84,23 +84,7 @@ describe('models/router', () => {
     expect(mockCreateRemoteClient).not.toHaveBeenCalled();
   });
 
-  it('embedQuery falls back to local when flag on + config but no API key', async () => {
-    mockGetFeatureFlag.mockResolvedValue(true);
-    mockGetRemoteConfig.mockResolvedValue({
-      provider: 'openai', baseUrl: 'https://api.openai.com/v1',
-      embedModel: 'text-embedding-3-small', chatModel: 'gpt-4o-mini',
-    });
-    mockGetRemoteApiKey.mockResolvedValue(null);
-    const v = await embedQuery('hello');
-    expect(v).toBeInstanceOf(Float32Array);
-    expect(mockCreateRemoteClient).not.toHaveBeenCalled();
-  });
-
-  it('embedQuery calls remote client when flag on + config + key', async () => {
-    const remoteVec = new Float32Array([9, 8, 7]);
-    const mockEmbed = vi.fn().mockResolvedValue([remoteVec]);
-    mockCreateRemoteClient.mockReturnValue({ embed: mockEmbed } as unknown as ReturnType<typeof import('../../../src/models/remote.js').createRemoteClient>);
-
+  it('embedQuery stays local even when fully configured (flag on + config + key) — remote embed deferred to Phase 5', async () => {
     mockGetFeatureFlag.mockResolvedValue(true);
     mockGetRemoteConfig.mockResolvedValue({
       provider: 'openai', baseUrl: 'https://api.openai.com/v1',
@@ -109,14 +93,10 @@ describe('models/router', () => {
     mockGetRemoteApiKey.mockResolvedValue('sk-test-key');
 
     const v = await embedQuery('hello');
-    expect(v).toStrictEqual(remoteVec);
-    expect(mockCreateRemoteClient).toHaveBeenCalledOnce();
-    expect(mockCreateRemoteClient).toHaveBeenCalledWith(expect.objectContaining({
-      provider: 'openai',
-      embedModel: 'text-embedding-3-small',
-      apiKey: 'sk-test-key',
-    }));
-    expect(mockEmbed).toHaveBeenCalledWith(['hello'], undefined);
+    expect(v).toBeInstanceOf(Float32Array);
+    expect(v.length).toBe(3);
+    // Remote client must never be called — dim mismatch would break dot().
+    expect(mockCreateRemoteClient).not.toHaveBeenCalled();
   });
 
   // ---------------------------------------------------------------------------
@@ -142,7 +122,7 @@ describe('models/router', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // getModelId / refreshModelId
+  // getModelId / refreshModelId — always local in v2.2.0-beta.1
   // ---------------------------------------------------------------------------
 
   it('getModelId defaults to local:MiniLM-L6-v2', () => {
@@ -155,7 +135,7 @@ describe('models/router', () => {
     expect(getModelId()).toBe('local:MiniLM-L6-v2');
   });
 
-  it('getModelId reflects remote config after refreshModelId', async () => {
+  it('refreshModelId always returns local:MiniLM-L6-v2 regardless of remote config', async () => {
     mockGetFeatureFlag.mockResolvedValue(true);
     mockGetRemoteConfig.mockResolvedValue({
       provider: 'openai', baseUrl: 'https://api.openai.com/v1',
@@ -164,24 +144,7 @@ describe('models/router', () => {
     mockGetRemoteApiKey.mockResolvedValue('sk-test');
 
     const id = await refreshModelId();
-    expect(id).toBe('remote:openai:text-embedding-3-small');
-    expect(getModelId()).toBe('remote:openai:text-embedding-3-small');
-  });
-
-  it('refreshModelId falls back to local when flag off after being remote', async () => {
-    // First set to remote
-    mockGetFeatureFlag.mockResolvedValue(true);
-    mockGetRemoteConfig.mockResolvedValue({
-      provider: 'ollama', baseUrl: 'http://localhost:11434/v1',
-      embedModel: 'nomic-embed-text', chatModel: 'llama3',
-    });
-    mockGetRemoteApiKey.mockResolvedValue('any-key');
-    await refreshModelId();
-    expect(getModelId()).toBe('remote:ollama:nomic-embed-text');
-
-    // Now disable flag
-    mockGetFeatureFlag.mockResolvedValue(false);
-    await refreshModelId();
+    expect(id).toBe('local:MiniLM-L6-v2');
     expect(getModelId()).toBe('local:MiniLM-L6-v2');
   });
 });

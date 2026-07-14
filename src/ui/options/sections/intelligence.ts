@@ -22,7 +22,7 @@ const FLAG_DEFS: FlagDef[] = [
     flag: 'REMOTE_MODEL',
     title: 'Remote model',
     description:
-      'Route embeddings and re-ranking through your configured remote provider (see Model). Requires a valid API key.',
+      'Route re-ranking and auto-tagging through your configured remote provider. Embeddings remain local for this release.',
   },
   {
     flag: 'RERANK',

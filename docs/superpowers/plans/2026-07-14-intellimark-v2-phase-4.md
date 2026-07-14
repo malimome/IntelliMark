@@ -114,6 +114,8 @@
 - Unit tests: routing decision per config; `getModelId` reflects current mode.
 - Existing snippet-handler and bulk-crawl tests updated; `modelId: 'unknown'` occurrences removed.
 
+> **NOTE (P4 review fix):** Remote embedding via `embedQuery` is deferred to Phase 5. Corpus vectors are 384-dim (local MiniLM); remote providers return mismatched dims (OpenAI 1536, Ollama 768) causing `dot()` length mismatch. `embedQuery` stays local for v2.2.0-beta.1. `REMOTE_MODEL` gates only re-rank and auto-tag.
+
 ---
 
 ## Task 5 — Options: Model section expansion
@@ -137,6 +139,8 @@
 **Acceptance:**
 - UI test: filling form + test button issues expected RPC calls.
 - Key input never renders raw value; storage never logged.
+
+> **NOTE (P4 review fix):** The Intelligence section description for REMOTE_MODEL is updated to clarify that embeddings remain local for this release; only re-rank and auto-tag route through the remote provider.
 
 ---
 
@@ -287,3 +291,7 @@
 1. **Spec coverage** — Phase 4 spec deliverables: remote.ts ✓ T3, router ext ✓ T4, options model section ✓ T5, rerank ✓ T6/T7, autotag ✓ T8, tab dedup ✓ T9/T10, feature flags ✓ T1, `v2.2.0` release ✓ T13. All covered.
 2. **Placeholder scan** — none. Every task has concrete interfaces and acceptance criteria; implementers apply the same right-sized TDD flow used across Phases 1-3.
 3. **Type consistency** — `RemoteConfig`, `Cluster`, `getFeatureFlag`, `getModelId` names used consistently across tasks. `refine-ready` message type consistent between engine and popup.
+
+### Deferred to Phase 5
+
+- **Remote embedding (`embedQuery` via remote provider):** Deferred due to embedding dimension mismatch — local corpus is 384-dim (MiniLM-L6-v2); remote providers return 1536-dim (OpenAI) or 768-dim (Ollama), causing `dot()` to throw a length mismatch on every query. Landing requires a `reembed` pass to re-vectorise the entire corpus after switching providers. `REMOTE_MODEL` gates only re-rank and auto-tag in v2.2.0-beta.1.

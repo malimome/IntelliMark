@@ -12,19 +12,22 @@ async function flush(n = 5): Promise<void> {
   for (let i = 0; i < n; i++) await Promise.resolve();
 }
 
-const DEFAULT_USAGE = {
-  items: 10,
-  vectors: 8,
-  snippets: 0,
+const DEFAULT_DETAILED = {
   totalBytes: 5 * 1024 * 1024,
   budgetBytes: 50 * 1024 * 1024,
+  items: { count: 10, bytes: 1024 * 100 },
+  vectors: { count: 8, bytes: 1024 * 200 },
+  snippets: { count: 3, bytes: 1024 * 50 },
+  lex: { bytes: 1024 * 30 },
+  meta: { bytes: 512 },
+  jobs: { count: 2, bytes: 256 },
 };
 
 function makeRpc(): { rpc: RpcClient; calls: Array<[string, ...unknown[]]> } {
   const calls: Array<[string, ...unknown[]]> = [];
   const rpc = vi.fn(async (method: string, ...args: unknown[]) => {
     calls.push([method, ...args]);
-    if (method === 'storage-usage') return DEFAULT_USAGE;
+    if (method === 'storage-usage-detailed') return DEFAULT_DETAILED;
     return undefined;
   }) as unknown as RpcClient;
   return { rpc, calls };
@@ -32,24 +35,59 @@ function makeRpc(): { rpc: RpcClient; calls: Array<[string, ...unknown[]]> } {
 
 describe('storage section', () => {
   beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
-
-  it('renders 3 usage bars', async () => {
-    const root = document.createElement('div');
-    const { rpc } = makeRpc();
-    mountStorage(root, rpc);
-    await flush();
-    const bars = root.querySelectorAll('.usage-bar-row');
-    expect(bars.length).toBe(3);
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it('renders counts in bars', async () => {
+  it('calls storage-usage-detailed on mount', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    expect(calls.some(([m]) => m === 'storage-usage-detailed')).toBe(true);
+  });
+
+  it('renders 6 bar segments (one per store)', async () => {
     const root = document.createElement('div');
     const { rpc } = makeRpc();
     mountStorage(root, rpc);
     await flush();
-    expect(root.textContent).toMatch(/10/);
-    expect(root.textContent).toMatch(/8/);
+    const segs = root.querySelectorAll('.bar-seg');
+    expect(segs.length).toBe(6);
+  });
+
+  it('renders store labels in legend', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    expect(root.textContent).toMatch(/Items/);
+    expect(root.textContent).toMatch(/Vectors/);
+    expect(root.textContent).toMatch(/Snippets/);
+    expect(root.textContent).toMatch(/Lex index/);
+    expect(root.textContent).toMatch(/Meta/);
+    expect(root.textContent).toMatch(/Jobs/);
+  });
+
+  it('renders row counts in legend for stores with counts', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    // items has count 10
+    expect(root.textContent).toMatch(/10 rows/);
+    // vectors has count 8
+    expect(root.textContent).toMatch(/8 rows/);
+  });
+
+  it('renders total/budget line', async () => {
+    const root = document.createElement('div');
+    const { rpc } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+    expect(root.textContent).toMatch(/Used:/);
+    expect(root.textContent).toMatch(/Budget:/);
   });
 
   it('slider change triggers storage-set-budget after debounce', async () => {
@@ -62,10 +100,8 @@ describe('storage section', () => {
     slider.value = '100';
     slider.dispatchEvent(new Event('input', { bubbles: true }));
 
-    // Before debounce: no budget call yet
     expect(calls.filter(([m]) => m === 'storage-set-budget').length).toBe(0);
 
-    // Advance timer past debounce
     vi.advanceTimersByTime(500);
     await flush();
 
@@ -82,15 +118,98 @@ describe('storage section', () => {
 
     const btn = root.querySelector<HTMLButtonElement>('.btn-danger')!;
 
-    // First click — should show confirm state
     btn.click();
     expect(btn.textContent).toMatch(/Confirm/);
     expect(calls.filter(([m]) => m === 'clear-all').length).toBe(0);
 
-    // Second click — should call clear-all
     btn.click();
     await flush(10);
     expect(calls.filter(([m]) => m === 'clear-all').length).toBe(1);
+  });
+
+  it('rebuild lex button calls rebuild-lex after confirm', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+    const btn = root.querySelector<HTMLButtonElement>('.btn-rebuild-lex')!;
+    btn.click();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'rebuild-lex')).toBe(true);
+  });
+
+  it('rebuild vectors button calls rebuild-vectors after confirm', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+    const btn = root.querySelector<HTMLButtonElement>('.btn-rebuild-vectors')!;
+    btn.click();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'rebuild-vectors')).toBe(true);
+  });
+
+  it('clear history button calls clear-history-index after confirm', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+    const btn = root.querySelector<HTMLButtonElement>('.btn-clear-history')!;
+    btn.click();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'clear-history-index')).toBe(true);
+  });
+
+  it('rebuild button is disabled while running and shows spinner text', async () => {
+    let resolveRpc!: () => void;
+    const slowRpc = vi.fn(async (method: string) => {
+      if (method === 'storage-usage-detailed') return DEFAULT_DETAILED;
+      if (method === 'rebuild-lex') {
+        await new Promise<void>((r) => { resolveRpc = r; });
+      }
+      return undefined;
+    }) as unknown as RpcClient;
+
+    const root = document.createElement('div');
+    mountStorage(root, slowRpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => true);
+    const btn = root.querySelector<HTMLButtonElement>('.btn-rebuild-lex')!;
+    btn.click();
+    await flush(2);
+
+    expect(btn.disabled).toBe(true);
+    expect(btn.textContent).toBe('…');
+
+    resolveRpc();
+    await flush(10);
+
+    expect(btn.disabled).toBe(false);
+    expect(btn.textContent).toBe('Rebuild lex index');
+  });
+
+  it('rebuild button does NOT call RPC when confirm is cancelled', async () => {
+    const root = document.createElement('div');
+    const { rpc, calls } = makeRpc();
+    mountStorage(root, rpc);
+    await flush();
+
+    vi.stubGlobal('confirm', () => false);
+    const btn = root.querySelector<HTMLButtonElement>('.btn-rebuild-lex')!;
+    btn.click();
+    await flush(10);
+
+    expect(calls.some(([m]) => m === 'rebuild-lex')).toBe(false);
   });
 
   it('unmount removes container', async () => {

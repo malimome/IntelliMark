@@ -18,6 +18,7 @@ import { installOmnibox } from './omnibox.js';
 import { installStartupWarm } from './warm.js';
 import { installOpportunisticSnippet } from '../indexer/producers/opportunistic-snippet.js';
 import { installBulkCrawl } from '../indexer/producers/bulk-crawl.js';
+import { installSidebarContext } from './sidebar-context.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
@@ -26,6 +27,7 @@ import * as rebuild from './rebuild.js';
 import { meta, META_KEYS } from '../storage/meta.js';
 import { snippets } from '../storage/snippets.js';
 import { registerSidebarHandlers } from './sidebar-handlers.js';
+import * as profileIo from './profile-io.js';
 
 declare const __E2E__: boolean;
 
@@ -107,6 +109,16 @@ async function bootstrap(): Promise<void> {
     registerHandler('rebuild-vectors', async () => rebuild.rebuildVectors());
     registerHandler('clear-history-index', async () => rebuild.clearHistoryIndex());
 
+    // T10: export / import profile RPCs
+    registerHandler('export-profile', async () => {
+      const dump = await profileIo.dumpProfile();
+      return { json: JSON.stringify(dump) };
+    });
+    registerHandler('import-profile', async (json, merge) => {
+      const dump = JSON.parse(json as string) as profileIo.ProfileDump;
+      return profileIo.loadProfile(dump, { merge: (merge as boolean | undefined) });
+    });
+
     // Snippet RPCs (T6/T8)
     // snippet-set-enabled and snippet-set-opportunistic are registered by installOpportunisticSnippet() below.
     registerHandler('snippet-get-status', async () => {
@@ -122,9 +134,18 @@ async function bootstrap(): Promise<void> {
     installStartupWarm();
     installOpportunisticSnippet();
     installBulkCrawl();
+    installSidebarContext();
 
     // Sidebar RPCs (T11)
     registerSidebarHandlers(registerHandler);
+
+    // Sidebar enable/disable RPCs (T12)
+    registerHandler('sidebar-set-enabled', async (enabled) => {
+      await meta.set(META_KEYS.SIDEBAR_ENABLED, enabled as boolean);
+    });
+    registerHandler('sidebar-get-enabled', async () => {
+      return (await meta.get<boolean>(META_KEYS.SIDEBAR_ENABLED)) ?? false;
+    });
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();

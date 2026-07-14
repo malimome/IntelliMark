@@ -58,6 +58,9 @@ export interface RpcMethodMap {
   // T11: sidebar RPCs (handlers registered in T11)
   'sidebar-context-get': { args: []; result: { url: string | null } };
   'sidebar-similar': { args: [url: string]; result: { items: Array<{ id: string; title: string; url: string; score: number }> } };
+  // T12: sidebar enable/disable (handlers registered in T12)
+  'sidebar-set-enabled': { args: [enabled: boolean]; result: void };
+  'sidebar-get-enabled': { args: []; result: boolean };
   // T9: detailed storage + rebuild RPCs
   'storage-usage-detailed': { args: []; result: {
     totalBytes: number;
@@ -72,4 +75,7 @@ export interface RpcMethodMap {
   'rebuild-lex': { args: []; result: { enqueued: number } };
   'rebuild-vectors': { args: []; result: { enqueued: number } };
   'clear-history-index': { args: []; result: { removed: number } };
+  // T10: export / import profile
+  'export-profile': { args: []; result: { json: string } };
+  'import-profile': { args: [json: string, merge?: boolean]; result: { items: number; vectors: number; snippets: number; skipped: number; reembedEnqueued: number } };
 }

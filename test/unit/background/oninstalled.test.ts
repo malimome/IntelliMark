@@ -9,6 +9,7 @@ vi.mock('../../../src/indexer/producers/bookmarks.js', () => ({ installBookmarks
 vi.mock('../../../src/indexer/producers/history.js', () => ({ installHistoryListeners: vi.fn() }));
 vi.mock('../../../src/indexer/producers/tabs.js', () => ({ installTabsListeners: vi.fn() }));
 vi.mock('../../../src/indexer/producers/opportunistic-snippet.js', () => ({ installOpportunisticSnippet: vi.fn() }));
+vi.mock('../../../src/background/sidebar-context.js', () => ({ installSidebarContext: vi.fn() }));
 vi.mock('../../../src/indexer/alarms.js', () => ({ installAlarms: vi.fn(async () => {}), LRU_SWEEP_ALARM: 'lru-sweep' }));
 vi.mock('../../../src/indexer/bulk-pass.js', () => ({ runBulkPassIfNeeded: vi.fn(async () => {}) }));
 vi.mock('../../../src/indexer/worker-loop.js', () => ({ startIndexerLoop: vi.fn() }));

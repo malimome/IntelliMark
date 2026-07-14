@@ -5,7 +5,7 @@ const install = {
   alarms: vi.fn(async () => {}), bulk: vi.fn(async () => {}),
   loop: vi.fn(), debug: vi.fn(), setWorkerFactory: vi.fn(),
   omnibox: vi.fn(), warm: vi.fn(), checkMigration: vi.fn(async () => false),
-  opportunisticSnippet: vi.fn(),
+  opportunisticSnippet: vi.fn(), sidebarContext: vi.fn(),
 };
 
 vi.mock('../../../src/indexer/producers/bookmarks.js', () => ({ installBookmarksListeners: install.bookmarks }));
@@ -20,6 +20,7 @@ vi.mock('../../../src/background/omnibox.js', () => ({ installOmnibox: install.o
 vi.mock('../../../src/background/warm.js', () => ({ installStartupWarm: install.warm }));
 vi.mock('../../../src/background/migration.js', () => ({ checkMigration: install.checkMigration, runMigration: vi.fn(), dismissBanner: vi.fn() }));
 vi.mock('../../../src/indexer/producers/opportunistic-snippet.js', () => ({ installOpportunisticSnippet: install.opportunisticSnippet }));
+vi.mock('../../../src/background/sidebar-context.js', () => ({ installSidebarContext: install.sidebarContext }));
 vi.mock('../../../src/storage/lex.js', () => ({ loadLex: vi.fn(async () => undefined), saveLex: vi.fn() }));
 vi.mock('../../../src/query/lex.js', () => ({ createLex: vi.fn(() => ({ add: vi.fn(), remove: vi.fn(), search: vi.fn(() => []), serialize: vi.fn(() => new Uint8Array()), deserialize: vi.fn(), size: vi.fn(() => 0) })) }));
 vi.mock('../../../src/query/dot-wasm.js', () => ({ loadDot: vi.fn(async () => () => 0) }));
@@ -48,5 +49,6 @@ describe('background bootstrap', () => {
     expect(install.omnibox).toHaveBeenCalledTimes(1);
     expect(install.warm).toHaveBeenCalledTimes(1);
     expect(install.opportunisticSnippet).toHaveBeenCalledTimes(1);
+    expect(install.sidebarContext).toHaveBeenCalledTimes(1);
   });
 });

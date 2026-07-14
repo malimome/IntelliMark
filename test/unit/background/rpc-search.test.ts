@@ -35,6 +35,7 @@ vi.mock('../../../src/indexer/producers/bookmarks.js', () => ({ installBookmarks
 vi.mock('../../../src/indexer/producers/history.js', () => ({ installHistoryListeners: vi.fn() }));
 vi.mock('../../../src/indexer/producers/tabs.js', () => ({ installTabsListeners: vi.fn() }));
 vi.mock('../../../src/indexer/producers/opportunistic-snippet.js', () => ({ installOpportunisticSnippet: vi.fn() }));
+vi.mock('../../../src/background/sidebar-context.js', () => ({ installSidebarContext: vi.fn() }));
 vi.mock('../../../src/indexer/alarms.js', () => ({ installAlarms: vi.fn(async () => {}), LRU_SWEEP_ALARM: 'lru-sweep' }));
 vi.mock('../../../src/indexer/bulk-pass.js', () => ({ runBulkPassIfNeeded: vi.fn(async () => {}) }));
 vi.mock('../../../src/indexer/worker-loop.js', () => ({ startIndexerLoop: vi.fn() }));
@@ -43,7 +44,6 @@ vi.mock('../../../src/models/local.js', () => ({
   resetWorker: vi.fn(),
   embed: vi.fn(async (texts: string[]) => texts.map(() => new Float32Array(4).fill(0.5))),
 }));
-// loadDot: skip WASM — use JS fallback immediately.
 vi.mock('../../../src/query/dot-wasm.js', () => ({
   loadDot: vi.fn(async () => (a: Float32Array, b: Float32Array) => {
     let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s;

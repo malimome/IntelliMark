@@ -6,6 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+// Enable E2E build when E2E=1 env var is set OR --e2e CLI flag is passed.
+const isE2E = process.env.E2E === '1' || process.argv.includes('--e2e');
+
 const ENTRY_POINTS = {
   'background/index': 'src/background/index.ts',
   'ui/popup/main': 'src/ui/popup/main.ts',
@@ -52,7 +55,8 @@ export async function buildFor(browserId) {
     define: {
       __BROWSER__: JSON.stringify(browserId),
       __BUILD_ID__: JSON.stringify(buildId),
-      __MODEL_ID__: JSON.stringify('Xenova/all-MiniLM-L6-v2')
+      __MODEL_ID__: JSON.stringify('Xenova/all-MiniLM-L6-v2'),
+      __E2E__: JSON.stringify(isE2E),
     },
     logLevel: 'info',
     // node:fs/promises is used only in the file:// test-fallback path in dot-wasm.ts;

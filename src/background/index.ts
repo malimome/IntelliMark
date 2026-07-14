@@ -13,13 +13,15 @@ import { loadLex } from '../storage/lex.js';
 import { createLex } from '../query/lex.js';
 import { loadDot } from '../query/dot-wasm.js';
 import { initEngine, search } from '../query/engine.js';
-import { setSharedLex } from '../indexer/handlers.js';
+import { getSharedLex, setSharedLex } from '../indexer/handlers.js';
 import { installOmnibox } from './omnibox.js';
 import { installStartupWarm } from './warm.js';
 import * as migration from './migration.js';
 import * as actions from './actions.js';
 import * as wizard from './wizard.js';
 import * as settings from './settings.js';
+
+declare const __E2E__: boolean;
 
 let started = false;
 let readyResolve!: () => void;
@@ -98,6 +100,21 @@ async function bootstrap(): Promise<void> {
 
     // Fire-and-forget: sets meta flag if legacy bookmarks_index blob found.
     void migration.checkMigration();
+
+    // E2E-only test seeding RPC — stripped from production bundles via tree-shaking
+    // when __E2E__ is false (esbuild dead-code elimination).
+    if (typeof __E2E__ !== 'undefined' && __E2E__) {
+      registerHandler('e2e-seed', async () => {
+        const { items } = await import('../storage/items.js');
+        const { E2E_SEED_ITEMS } = await import('../e2e/seed-data.js');
+        const sharedLex = getSharedLex();
+        for (const input of E2E_SEED_ITEMS) {
+          const saved = await items.upsert(input);
+          sharedLex?.add({ id: saved.id, title: saved.title, url: saved.url });
+        }
+        return { seeded: E2E_SEED_ITEMS.length };
+      });
+    }
 
     setWorkerFactory(() => new Worker(new URL('../models/worker.js', import.meta.url), { type: 'module' }) as unknown as import('../models/protocol.js').WorkerLike);
     startIndexerLoop();

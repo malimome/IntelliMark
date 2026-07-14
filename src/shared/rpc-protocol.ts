@@ -31,4 +31,6 @@ export interface RpcMethodMap {
   'clear-all': { args: []; result: void };
   'search-settings-get': { args: []; result: { scoreFloor: number; halflifeDays: number; historyInZeroState: boolean } };
   'search-settings-set': { args: [patch: Partial<{ scoreFloor: number; halflifeDays: number; historyInZeroState: boolean }>]; result: void };
+  /** E2E-only: seeds test data; present only in builds with __E2E__=true. */
+  'e2e-seed': { args: []; result: { seeded: number } };
 }

@@ -25,3 +25,39 @@ jobs:
         with:
           name: dist-zips
           path: dist/*.zip
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    # E2E job is allowed to fail during beta — browser driver instability
+    # must not block PRs. build-and-test remains the blocking gate.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.3 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium browser
+        if: matrix.browser == 'chromium'
+        run: npx playwright install --with-deps chromium
+
+      - name: Build with E2E flag
+        run: pnpm build:e2e
+
+      - name: Run Chromium E2E
+        if: matrix.browser == 'chromium'
+        run: pnpm exec playwright test
+
+      - name: Run Firefox E2E (smoke-test)
+        if: matrix.browser == 'firefox'
+        run: node test/e2e/firefox/run.mjs
+

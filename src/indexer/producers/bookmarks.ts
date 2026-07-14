@@ -24,16 +24,17 @@ export function installBookmarksListeners(b: Browser = defaultBrowser): void {
     if (!node.url) return; // folder, not a bookmark
     const { canonicalUrl } = canonicalize(node.url);
     const existing = await items.getByCanonicalUrl(canonicalUrl);
+    const bookmarkExisting = existing?.source === 'bookmark' ? existing : undefined;
     const folderPath = await resolveFolderPath(b, node.parentId);
     await jobs.enqueue({
       type: 'index-bookmark',
       payload: {
-        id: existing?.id ?? `bookmark-${id}`,
+        id: `bookmark-${id}`,
         url: node.url,
         title: node.title,
         folderPath,
-        createdAt: existing?.createdAt ?? Date.now(),
-        visitCount: existing?.visitCount ?? 0,
+        createdAt: bookmarkExisting?.createdAt ?? Date.now(),
+        visitCount: bookmarkExisting?.visitCount ?? 0,
       },
     });
   };

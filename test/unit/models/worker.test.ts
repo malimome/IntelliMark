@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { EmbedRequest, EmbedResponse } from '../../../src/models/protocol.js';
 
+vi.mock('../../../src/shared/config.js', () => ({
+  CONFIG: { MODEL_ID: 'test-model', BROWSER: 'chromium', BUILD_ID: 'test' },
+  MAX_EMBED_BATCH: 8,
+}));
+
 // Singleton vi.fn() so worker and test share the same traceable function reference.
 const pipeImpl = vi.fn(async (texts: string[]) => ({
   data: new Float32Array(texts.length * 384).fill(0.1),

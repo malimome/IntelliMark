@@ -8,6 +8,7 @@ import { installAlarms } from '../indexer/alarms.js';
 import { runBulkPassIfNeeded } from '../indexer/bulk-pass.js';
 import { startIndexerLoop } from '../indexer/worker-loop.js';
 import { registerDebugHandlers } from './debug-rpc.js';
+import { setWorkerFactory } from '../models/local.js';
 
 let started = false;
 
@@ -24,6 +25,7 @@ function bootstrap(): void {
   installTabsListeners();
   void installAlarms();
 
+  setWorkerFactory(() => new Worker(new URL('../models/worker.js', import.meta.url), { type: 'module' }) as unknown as import('../models/protocol.js').WorkerLike);
   startIndexerLoop();
 
   log.info('background bootstrapped');

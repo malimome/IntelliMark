@@ -38,4 +38,18 @@ describe('bulk pass', () => {
     const second = (await jobs.pending()).length;
     expect(second).toBe(first);
   });
+
+  it('deduplicates across sources within a single run — same URL yields only one job', async () => {
+    const b = {
+      bookmarks: {
+        getTree: async () => [{ id: 'root', title: '', children: [{ id: 'bm1', url: 'https://a.com/', title: 'A' }] }],
+      },
+      history: { search: async () => [{ url: 'https://a.com/', title: 'A hist', lastVisitTime: 1 }] },
+      tabs: { query: async () => [{ id: 1, url: 'https://a.com/', title: 'A tab' }] },
+    };
+    await runBulkPassIfNeeded(b as unknown as Parameters<typeof runBulkPassIfNeeded>[0]);
+    const pending = await jobs.pending();
+    expect(pending.length).toBe(1);
+    expect(pending[0].type).toBe('index-bookmark');
+  });
 });

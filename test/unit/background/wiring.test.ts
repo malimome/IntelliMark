@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 const install = {
   bookmarks: vi.fn(), history: vi.fn(), tabs: vi.fn(),
   alarms: vi.fn(async () => {}), bulk: vi.fn(async () => {}),
-  loop: vi.fn(), debug: vi.fn(),
+  loop: vi.fn(), debug: vi.fn(), setWorkerFactory: vi.fn(),
 };
 
 vi.mock('../../../src/indexer/producers/bookmarks.js', () => ({ installBookmarksListeners: install.bookmarks }));
@@ -13,6 +13,7 @@ vi.mock('../../../src/indexer/alarms.js', () => ({ installAlarms: install.alarms
 vi.mock('../../../src/indexer/bulk-pass.js', () => ({ runBulkPassIfNeeded: install.bulk }));
 vi.mock('../../../src/indexer/worker-loop.js', () => ({ startIndexerLoop: install.loop }));
 vi.mock('../../../src/background/debug-rpc.js', () => ({ registerDebugHandlers: install.debug, DEBUG_GET_ALL_ITEMS: 'debug:getAllItems' }));
+vi.mock('../../../src/models/local.js', () => ({ setWorkerFactory: install.setWorkerFactory, resetWorker: vi.fn(), embed: vi.fn() }));
 vi.mock('../../../src/platform/index.js', () => ({
   browser: {
     runtime: { onInstalled: { addListener: vi.fn() }, onStartup: { addListener: vi.fn() }, onMessage: { addListener: vi.fn() } },
@@ -28,5 +29,6 @@ describe('background bootstrap', () => {
     expect(install.alarms).toHaveBeenCalledTimes(1);
     expect(install.loop).toHaveBeenCalledTimes(1);
     expect(install.debug).toHaveBeenCalledTimes(1);
+    expect(install.setWorkerFactory).toHaveBeenCalledTimes(1);
   });
 });

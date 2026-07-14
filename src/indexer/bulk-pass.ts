@@ -22,11 +22,13 @@ export async function runBulkPassIfNeeded(b: Browser = defaultBrowser): Promise<
   const tree = await b.bookmarks.getTree() as unknown as Node[];
   const flat: Array<{ node: Node; folderPath: string[] }> = [];
   walk(tree, [], flat);
+  const seenCanonical = new Set<string>();
   let bookmarksEnqueued = 0;
   for (const { node, folderPath } of flat) {
     if (!node.url) continue;
     const { canonicalUrl } = canonicalize(node.url);
-    if (await items.getByCanonicalUrl(canonicalUrl)) continue;
+    if (seenCanonical.has(canonicalUrl) || await items.getByCanonicalUrl(canonicalUrl)) continue;
+    seenCanonical.add(canonicalUrl);
     await jobs.enqueue({
       type: 'index-bookmark',
       payload: { id: `bookmark-${node.id}`, url: node.url, title: node.title ?? '', folderPath, createdAt: Date.now(), visitCount: 0 },
@@ -39,7 +41,8 @@ export async function runBulkPassIfNeeded(b: Browser = defaultBrowser): Promise<
   for (const h of hist as Array<{ url?: string; title?: string; lastVisitTime?: number }>) {
     if (!h.url) continue;
     const { canonicalUrl } = canonicalize(h.url);
-    if (await items.getByCanonicalUrl(canonicalUrl)) continue;
+    if (seenCanonical.has(canonicalUrl) || await items.getByCanonicalUrl(canonicalUrl)) continue;
+    seenCanonical.add(canonicalUrl);
     await jobs.enqueue({
       type: 'index-history',
       payload: { id: `history-${canonicalUrl}`, url: h.url, title: h.title ?? h.url, createdAt: h.lastVisitTime ?? Date.now(), lastVisitAt: h.lastVisitTime ?? Date.now(), visitCount: 1 },
@@ -51,9 +54,12 @@ export async function runBulkPassIfNeeded(b: Browser = defaultBrowser): Promise<
   let tabsEnqueued = 0;
   for (const t of tabs as Array<{ id?: number; url?: string; title?: string }>) {
     if (!t.url || !/^https?:/i.test(t.url)) continue;
+    const { canonicalUrl } = canonicalize(t.url);
+    if (seenCanonical.has(canonicalUrl) || await items.getByCanonicalUrl(canonicalUrl)) continue;
+    seenCanonical.add(canonicalUrl);
     await jobs.enqueue({
       type: 'index-tab',
-      payload: { id: `tab-${t.id}-${t.url}`, url: t.url, title: t.title ?? t.url, createdAt: Date.now(), visitCount: 0 },
+      payload: { id: `tab-${t.id}-${canonicalUrl}`, url: t.url, title: t.title ?? t.url, createdAt: Date.now(), visitCount: 0 },
     });
     tabsEnqueued += 1;
   }

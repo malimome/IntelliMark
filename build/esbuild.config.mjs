@@ -8,7 +8,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const ENTRY_POINTS = {
   'background/index': 'src/background/index.ts',
-  'ui/popup/main': 'src/ui/popup/main.ts'
+  'ui/popup/main': 'src/ui/popup/main.ts',
+  'models/worker': 'src/models/worker.ts'
 };
 
 const STATIC_COPIES = [
@@ -38,7 +39,7 @@ export async function buildFor(browserId) {
     define: {
       __BROWSER__: JSON.stringify(browserId),
       __BUILD_ID__: JSON.stringify(buildId),
-      __MODEL_ID__: JSON.stringify('unset')
+      __MODEL_ID__: JSON.stringify('Xenova/all-MiniLM-L6-v2')
     },
     logLevel: 'info'
   });

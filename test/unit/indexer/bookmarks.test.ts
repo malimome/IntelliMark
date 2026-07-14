@@ -4,6 +4,7 @@ vi.mock('../../../src/platform/index.js', () => ({ browser: {} }));
 
 import { installBookmarksListeners } from '../../../src/indexer/producers/bookmarks.js';
 import { jobs } from '../../../src/storage/jobs.js';
+import { items } from '../../../src/storage/items.js';
 
 function fakeBrowser() {
   const created: Array<(id: string, node: unknown) => Promise<void> | void> = [];
@@ -43,5 +44,15 @@ describe('bookmarks producer', () => {
     await b._fire.removed('bm1');
     const pending = await jobs.pending();
     expect(pending.some((p) => p.type === 'delete-item')).toBe(true);
+  });
+
+  it('uses bookmark-{extid} id even when a history item exists at the same URL', async () => {
+    await items.upsert({ id: 'history-https://example.com/', source: 'history', url: 'https://example.com/', title: 'Ex', createdAt: 1000, visitCount: 5 });
+    const b = fakeBrowser();
+    installBookmarksListeners(b as unknown as Parameters<typeof installBookmarksListeners>[0]);
+    await b._fire.created('bm99', { id: 'bm99', url: 'https://example.com/', title: 'Example', parentId: 'root' });
+    const pending = await jobs.pending();
+    const bm = pending.find((p) => p.type === 'index-bookmark');
+    expect((bm?.payload as { id: string }).id).toBe('bookmark-bm99');
   });
 });

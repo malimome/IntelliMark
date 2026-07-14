@@ -33,6 +33,7 @@ async function claimNext(
   const db = await openDb();
   return new Promise<Job | undefined>((resolve, reject) => {
     const tx = db.transaction('jobs', 'readwrite');
+    tx.onerror = () => reject(tx.error);
     const store = tx.objectStore('jobs');
     const req = store.getAll();
     req.onsuccess = () => {
@@ -68,9 +69,10 @@ async function renewLease(
     const req = store.get(id);
     req.onsuccess = () => {
       const row = req.result as Job | undefined;
-      if (!row) { reject(new Error(`job ${id} not found`)); return; }
+      if (!row) { reject(new Error(`job ${id} not found`)); tx.abort(); return; }
       if (row.leaseHolder !== leaseHolder) {
         reject(new Error(`lease holder mismatch: ${row.leaseHolder} != ${leaseHolder}`));
+        tx.abort();
         return;
       }
       row.leaseExpiresAt = now + leaseMs;
@@ -99,7 +101,7 @@ async function fail(id: string, err: string, backoffMs: number): Promise<void> {
     const req = store.get(id);
     req.onsuccess = () => {
       const row = req.result as Job | undefined;
-      if (!row) { reject(new Error(`job ${id} not found`)); return; }
+      if (!row) { reject(new Error(`job ${id} not found`)); tx.abort(); return; }
       row.status = 'pending';
       row.lastError = err;
       row.leaseHolder = undefined;
